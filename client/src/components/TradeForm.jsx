@@ -72,6 +72,17 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
         }
       );
 
+      // Check content type
+      const contentType = response.headers.get('content-type');
+      if (!contentType || !contentType.includes('application/json')) {
+        setMessage({
+          type: 'error',
+          text: 'Server error: Invalid response format',
+        });
+        setLoading(false);
+        return;
+      }
+
       const data = await response.json();
 
       if (response.ok) {
@@ -85,6 +96,7 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
         setMessage({ type: 'error', text: data.error || 'Trade failed' });
       }
     } catch (error) {
+      console.error('Trade error:', error);
       setMessage({
         type: 'error',
         text: error.message || 'Network error occurred',

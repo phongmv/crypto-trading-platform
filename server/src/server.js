@@ -4,6 +4,7 @@ import http from 'http';
 import { PrismaClient } from '@prisma/client';
 import priceService from './services/priceService.js';
 import tradeService from './services/tradeService.js';
+import authService from './services/authService.js';
 import HealthCheck from './utils/healthCheck.js';
 import Decimal from 'decimal.js';
 import dotenv from 'dotenv';
@@ -19,6 +20,11 @@ import {
   corsConfig,
   asyncHandler,
 } from './middleware/validation.js';
+import {
+  verifyToken,
+  validateSignup,
+  validateLogin,
+} from './middleware/authMiddleware.js';
 
 dotenv.config();
 
@@ -44,6 +50,39 @@ app.use(express.json());
 app.use(requestLogger);
 
 // Routes
+
+/**
+ * Authentication Routes
+ */
+
+/**
+ * POST /auth/signup
+ * Register a new user with $10,000 starting balance
+ */
+app.post('/auth/signup', validateSignup, asyncHandler(async (req, res) => {
+  const { email, password } = req.body;
+  const result = await authService.register(email, password);
+  res.status(201).json(result);
+}));
+
+/**
+ * POST /auth/login
+ * Login user and return JWT token
+ */
+app.post('/auth/login', validateLogin, asyncHandler(async (req, res) => {
+  const { email, password } = req.body;
+  const result = await authService.login(email, password);
+  res.json(result);
+}));
+
+/**
+ * GET /auth/verify
+ * Verify JWT token and get user data
+ */
+app.get('/auth/verify', verifyToken, asyncHandler(async (req, res) => {
+  const result = await authService.getUserById(req.user.userId);
+  res.json(result);
+}));
 
 /**
  * Health check endpoint
@@ -289,6 +328,16 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     console.log(`🔌 User disconnected: ${socket.id}`);
     unsubscribe();
+  });
+});
+
+// 404 handler for undefined routes
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    error: 'Route not found',
+    path: req.path,
+    method: req.method,
   });
 });
 

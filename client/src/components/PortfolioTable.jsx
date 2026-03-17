@@ -82,6 +82,15 @@ const PortfolioTable = ({ userId = 1 }) => {
       const response = await fetch(
         `/api/portfolio/${userId}`
       );
+
+      // Check content type
+      const contentType = response.headers.get('content-type');
+      if (!contentType || !contentType.includes('application/json')) {
+        console.error('Invalid response format for portfolio endpoint');
+        setLoading(false);
+        return;
+      }
+
       const data = await response.json();
       if (data.success) {
         setPortfolio(data.data || []);

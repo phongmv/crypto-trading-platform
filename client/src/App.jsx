@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import TradingChart from './components/TradingChart';
 import TradeForm from './components/TradeForm';
 import PortfolioTable from './components/PortfolioTable';
+import LoginPage from './pages/LoginPage';
 import io from 'socket.io-client';
 
 /**
@@ -10,16 +11,41 @@ import io from 'socket.io-client';
  * Real-time cryptocurrency trading with live charts and portfolio
  */
 function App() {
-  const [userId, setUserId] = useState(1);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [user, setUser] = useState(null);
+  const [userId, setUserId] = useState(null);
   const [balance, setBalance] = useState(0);
   const [selectedSymbol, setSelectedSymbol] = useState('BTC');
   const [isConnected, setIsConnected] = useState(false);
   const [prices, setPrices] = useState({ BTC: 0, ETH: 0, SOL: 0 });
 
-  // Fetch initial balance
+  // Check if user is logged in on mount
   useEffect(() => {
-    fetchBalance();
+    const token = localStorage.getItem('token');
+    const storedUser = localStorage.getItem('user');
+
+    if (token && storedUser) {
+      try {
+        const userData = JSON.parse(storedUser);
+        setIsAuthenticated(true);
+        setUser(userData);
+        setUserId(userData.id);
+      } catch (error) {
+        console.error('Failed to restore session:', error);
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+      }
+    }
+  }, []);
+
+  // Fetch initial balance when userId changes
+  useEffect(() => {
+    if (userId) {
+      fetchBalance();
+    }
   }, [userId]);
+
+  // ...existing code...
 
   // Connect to real-time updates
   useEffect(() => {
@@ -74,6 +100,14 @@ function App() {
       const response = await fetch(
         `/api/balance/${userId}`
       );
+
+      // Check content type
+      const contentType = response.headers.get('content-type');
+      if (!contentType || !contentType.includes('application/json')) {
+        console.error('Invalid response format for balance endpoint');
+        return;
+      }
+
       const data = await response.json();
       if (data.success) {
         setBalance(parseFloat(data.balance));
@@ -86,6 +120,27 @@ function App() {
   const handleTradeSuccess = () => {
     fetchBalance();
   };
+
+  const handleLoginSuccess = (userData, token) => {
+    setIsAuthenticated(true);
+    setUser(userData);
+    setUserId(userData.id);
+    setBalance(parseFloat(userData.balance));
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    setIsAuthenticated(false);
+    setUser(null);
+    setUserId(null);
+    setBalance(0);
+  };
+
+  // Show login page if not authenticated
+  if (!isAuthenticated) {
+    return <LoginPage onLoginSuccess={handleLoginSuccess} />;
+  }
 
   return (
     <div className="min-h-screen bg-slate-900 text-gray-100">
@@ -104,6 +159,12 @@ function App() {
             </div>
 
             <div className="flex items-center gap-4">
+              {/* User Email */}
+              <div className="hidden sm:block">
+                <p className="text-xs text-gray-400">Logged in as</p>
+                <p className="text-sm font-semibold text-white">{user?.email}</p>
+              </div>
+
               {/* Connection Status */}
               <div
                 className={`flex items-center gap-2 px-3 py-1 rounded-lg ${
@@ -129,6 +190,14 @@ function App() {
                   ${balance.toFixed(2)}
                 </p>
               </div>
+
+              {/* Logout Button */}
+              <button
+                onClick={handleLogout}
+                className="px-4 py-2 bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-500/30 rounded-lg font-medium transition-all text-sm"
+              >
+                Logout
+              </button>
             </div>
           </div>
         </div>
