@@ -70,13 +70,13 @@ class PriceService {
         // Map symbol to our trading symbols
         if (symbol === 'BTCUSDT') {
           this.prices.BTC = price;
-          this.notifySubscribers({ BTC: price.toString() });
+          this.notifySubscribers({ symbol: 'BTC', price: price.toString() });
         } else if (symbol === 'ETHUSDT') {
           this.prices.ETH = price;
-          this.notifySubscribers({ ETH: price.toString() });
+          this.notifySubscribers({ symbol: 'ETH', price: price.toString() });
         } else if (symbol === 'SOLUSDT') {
           this.prices.SOL = price;
-          this.notifySubscribers({ SOL: price.toString() });
+          this.notifySubscribers({ symbol: 'SOL', price: price.toString() });
         }
       }
     } catch (error) {
@@ -113,7 +113,6 @@ class PriceService {
       BTC: this.prices.BTC.toString(),
       ETH: this.prices.ETH.toString(),
       SOL: this.prices.SOL.toString(),
-      timestamp: new Date().toISOString(),
     };
   }
 

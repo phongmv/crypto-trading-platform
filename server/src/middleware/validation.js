@@ -119,6 +119,50 @@ export const validateLimitOrder = (req, res, next) => {
 };
 
 /**
+ * Validation middleware for trade endpoint (BUY/SELL)
+ */
+export const validateTrade = (req, res, next) => {
+  const { userId, symbol, type, quantity, price } = req.body;
+
+  if (!userId || !Number.isInteger(userId) || userId <= 0) {
+    return res.status(400).json({
+      success: false,
+      error: 'Invalid userId',
+    });
+  }
+
+  if (!['BTC', 'ETH', 'SOL'].includes(symbol)) {
+    return res.status(400).json({
+      success: false,
+      error: 'Invalid symbol. Must be BTC, ETH, or SOL',
+    });
+  }
+
+  if (!['BUY', 'SELL'].includes(type)) {
+    return res.status(400).json({
+      success: false,
+      error: 'Invalid type. Must be BUY or SELL',
+    });
+  }
+
+  if (!quantity || isNaN(quantity) || parseFloat(quantity) <= 0) {
+    return res.status(400).json({
+      success: false,
+      error: 'Invalid quantity. Must be a positive number',
+    });
+  }
+
+  if (!price || isNaN(price) || parseFloat(price) <= 0) {
+    return res.status(400).json({
+      success: false,
+      error: 'Invalid price. Must be a positive number',
+    });
+  }
+
+  next();
+};
+
+/**
  * Validation middleware for cancel order
  */
 export const validateCancelOrder = (req, res, next) => {
@@ -195,6 +239,7 @@ export default {
   errorHandler,
   validateMarketOrder,
   validateLimitOrder,
+  validateTrade,
   validateCancelOrder,
   validateUserIdParam,
   requestLogger,

@@ -11,6 +11,196 @@ class TradeService {
   }
 
   /**
+   * Execute a trade (BUY or SELL) with full transaction support
+   * This ensures atomicity: balance check → deduction → portfolio update → transaction record
+   */
+  async executeTrade(userId, symbol, type, quantity, price) {
+    try {
+      // Validate inputs
+      if (new Decimal(quantity).lte(0)) {
+        throw new Error('Quantity must be greater than 0');
+      }
+
+      if (new Decimal(price).lte(0)) {
+        throw new Error('Price must be greater than 0');
+      }
+
+      // Use Prisma transaction to ensure atomicity
+      const result = await prisma.$transaction(async (tx) => {
+        // Step 1: Get user
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+        });
+
+        if (!user) {
+          throw new Error('User not found');
+        }
+
+        const userBalance = new Decimal(user.balance.toString());
+        const orderQuantity = new Decimal(quantity.toString());
+        const orderPrice = new Decimal(price.toString());
+        const totalCost = orderQuantity.times(orderPrice);
+
+        if (type === 'BUY') {
+          // Step 2: Check if user has enough balance
+          if (userBalance.lt(totalCost)) {
+            throw new Error(
+              `Insufficient balance. Required: ${totalCost.toString()}, Available: ${userBalance.toString()}`
+            );
+          }
+
+          // Step 3: Deduct balance from User table
+          const newBalance = userBalance.minus(totalCost);
+          await tx.user.update({
+            where: { id: userId },
+            data: { balance: newBalance },
+          });
+
+          // Step 4: Upsert Portfolio - Create or Update with correct avgPrice calculation
+          const existingPortfolio = await tx.portfolio.findFirst({
+            where: {
+              userId,
+              symbol,
+            },
+          });
+
+          if (existingPortfolio) {
+            // If symbol exists, recalculate avgPrice using formula:
+            // ((oldQty * oldAvg) + (newQty * currentPrice)) / (oldQty + newQty)
+            const oldQuantity = new Decimal(existingPortfolio.quantity.toString());
+            const oldAvgPrice = new Decimal(existingPortfolio.avgPrice.toString());
+
+            const newQuantity = oldQuantity.plus(orderQuantity);
+            const newAvgPrice = oldQuantity
+              .times(oldAvgPrice)
+              .plus(orderQuantity.times(orderPrice))
+              .dividedBy(newQuantity);
+
+            await tx.portfolio.update({
+              where: { id: existingPortfolio.id },
+              data: {
+                quantity: newQuantity,
+                avgPrice: newAvgPrice,
+              },
+            });
+          } else {
+            // Create new portfolio entry
+            await tx.portfolio.create({
+              data: {
+                userId,
+                symbol,
+                quantity: orderQuantity,
+                avgPrice: orderPrice,
+              },
+            });
+          }
+
+          // Step 5: Create a record in Transaction table
+          const transaction = await tx.transaction.create({
+            data: {
+              userId,
+              symbol,
+              type: 'BUY',
+              orderType: 'MARKET',
+              price: orderPrice,
+              amount: orderQuantity,
+              status: 'COMPLETED',
+            },
+          });
+
+          return {
+            success: true,
+            transactionId: transaction.id,
+            type: 'BUY',
+            symbol,
+            quantity: orderQuantity.toString(),
+            price: orderPrice.toString(),
+            total: totalCost.toString(),
+            newBalance: newBalance.toString(),
+            createdAt: transaction.createdAt,
+          };
+        } else if (type === 'SELL') {
+          // Step 2: Check if user has enough portfolio
+          const portfolio = await tx.portfolio.findFirst({
+            where: {
+              userId,
+              symbol,
+            },
+          });
+
+          if (!portfolio) {
+            throw new Error(`No ${symbol} in portfolio to sell`);
+          }
+
+          const portfolioQuantity = new Decimal(portfolio.quantity.toString());
+
+          if (portfolioQuantity.lt(orderQuantity)) {
+            throw new Error(
+              `Insufficient ${symbol} quantity. Required: ${orderQuantity.toString()}, Available: ${portfolioQuantity.toString()}`
+            );
+          }
+
+          // Step 3: Add proceeds to User balance
+          const proceeds = orderQuantity.times(orderPrice);
+          const newBalance = userBalance.plus(proceeds);
+
+          await tx.user.update({
+            where: { id: userId },
+            data: { balance: newBalance },
+          });
+
+          // Step 4: Update Portfolio
+          const newQuantity = portfolioQuantity.minus(orderQuantity);
+
+          if (newQuantity.isZero()) {
+            // Delete portfolio entry if quantity becomes 0
+            await tx.portfolio.delete({
+              where: { id: portfolio.id },
+            });
+          } else {
+            await tx.portfolio.update({
+              where: { id: portfolio.id },
+              data: { quantity: newQuantity },
+            });
+          }
+
+          // Step 5: Create a record in Transaction table
+          const transaction = await tx.transaction.create({
+            data: {
+              userId,
+              symbol,
+              type: 'SELL',
+              orderType: 'MARKET',
+              price: orderPrice,
+              amount: orderQuantity,
+              status: 'COMPLETED',
+            },
+          });
+
+          return {
+            success: true,
+            transactionId: transaction.id,
+            type: 'SELL',
+            symbol,
+            quantity: orderQuantity.toString(),
+            price: orderPrice.toString(),
+            total: proceeds.toString(),
+            newBalance: newBalance.toString(),
+            createdAt: transaction.createdAt,
+          };
+        } else {
+          throw new Error('Invalid trade type. Must be BUY or SELL');
+        }
+      });
+
+      return result;
+    } catch (error) {
+      console.error('Trade execution error:', error.message);
+      throw error;
+    }
+  }
+
+  /**
    * Start monitoring limit orders
    */
   startLimitOrderMonitoring() {

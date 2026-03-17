@@ -12,6 +12,7 @@ import {
   errorHandler,
   validateMarketOrder,
   validateLimitOrder,
+  validateTrade,
   validateCancelOrder,
   validateUserIdParam,
   requestLogger,
@@ -24,11 +25,18 @@ dotenv.config();
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: corsConfig,
+  cors: {
+    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    methods: ['GET', 'POST'],
+    credentials: true,
+    allowEIO3: true,
+  },
+  transports: ['websocket', 'polling'],
+  allowEIO3: true,
 });
 
 const prisma = new PrismaClient();
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5001;
 
 // Middleware
 app.use(cors(corsConfig));
@@ -144,6 +152,39 @@ app.get(
       limit
     );
     res.json({ success: true, data: transactions });
+  })
+);
+
+/**
+ * Execute a trade (BUY or SELL) with full transaction support
+ * POST /api/trade
+ * Body: { userId, symbol, type, quantity, price }
+ * This endpoint ensures:
+ * - Balance validation before deduction
+ * - Atomic balance and portfolio updates
+ * - Accurate decimal calculations using decimal.js
+ * - Proper average price calculation for portfolio updates
+ */
+app.post(
+  '/api/trade',
+  validateTrade,
+  asyncHandler(async (req, res) => {
+    const { userId, symbol, type, quantity, price } = req.body;
+
+    const result = await tradeService.executeTrade(
+      parseInt(userId),
+      symbol,
+      type,
+      new Decimal(quantity),
+      new Decimal(price)
+    );
+
+    // Broadcast trade execution to all connected clients
+    io.emit('trade:executed', {
+      ...result,
+    });
+
+    res.status(201).json({ success: true, data: result });
   })
 );
 
