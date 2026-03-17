@@ -325,6 +325,14 @@ io.on('connection', (socket) => {
     socket.emit('prices:update', priceUpdate);
   });
 
+  /**
+   * Handle client request for prices (e.g., after WiFi reconnect)
+   */
+  socket.on('request:prices', () => {
+    console.log(`📡 Client ${socket.id} requested prices`);
+    socket.emit('prices:current', priceService.getAllPrices());
+  });
+
   socket.on('disconnect', () => {
     console.log(`🔌 User disconnected: ${socket.id}`);
     unsubscribe();

@@ -27,6 +27,16 @@ const PortfolioTable = ({ userId = 1 }) => {
     });
     setSocketRef(socket);
 
+    socket.on('connect', () => {
+      console.log('✅ Portfolio connected to price feed');
+      // Request current prices on reconnect
+      socket.emit('request:prices');
+    });
+
+    socket.on('disconnect', () => {
+      console.log('❌ Portfolio disconnected from price feed');
+    });
+
     // Get initial prices
     socket.on('prices:current', (priceData) => {
       const numericPrices = {};
@@ -60,6 +70,8 @@ const PortfolioTable = ({ userId = 1 }) => {
     });
 
     return () => {
+      socket.off('connect');
+      socket.off('disconnect');
       socket.off('prices:current');
       socket.off('prices:update');
       socket.off('trade:executed');

@@ -70,6 +70,8 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
     socket.on('connect', () => {
       setIsConnected(true);
       console.log('✅ Connected to price feed');
+      // Request current prices after reconnecting
+      socket.emit('request:prices');
     });
 
     socket.on('disconnect', () => {

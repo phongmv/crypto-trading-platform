@@ -57,6 +57,8 @@ function App() {
     socket.on('connect', () => {
       setIsConnected(true);
       console.log('✅ Connected to server');
+      // Request current prices on reconnect
+      socket.emit('request:prices');
     });
 
     socket.on('disconnect', () => {
