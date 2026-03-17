@@ -1,0 +1,62 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  password     String
+  balance      Decimal  @default(10000)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  Portfolio    Portfolio[]
+  Transaction  Transaction[]
+}
+
+model Portfolio {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  symbol    String
+  quantity  Decimal
+  avgPrice  Decimal
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  User      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, symbol])
+}
+
+model Transaction {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  symbol    String
+  type      TransactionType
+  orderType OrderType
+  price     Decimal
+  amount    Decimal
+  status    TransactionStatus
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  User      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum TransactionType {
+  BUY
+  SELL
+}
+
+enum OrderType {
+  MARKET
+  LIMIT
+}
+
+enum TransactionStatus {
+  COMPLETED
+  PENDING
+  CANCELLED
+}

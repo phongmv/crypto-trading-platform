@@ -1,0 +1,11 @@
+{
+  "watch": ["src"],
+  "ext": "js",
+  "ignore": ["src/**/*.test.js"],
+  "exec": "node",
+  "script": "src/server.js",
+  "delay": 500,
+  "verbose": true,
+  "legacy-watch": false
+}
+
