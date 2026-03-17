@@ -14,6 +14,29 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
   const socketRef = useRef(null);
   const [priceData, setPriceData] = useState([]);
   const [isConnected, setIsConnected] = useState(false);
+  const [timezone, setTimezone] = useState('');
+  const [localTime, setLocalTime] = useState('');
+
+  // Get user's timezone and locale
+  useEffect(() => {
+    // Get timezone from device
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    setTimezone(tz);
+
+    // Get device locale
+    const locale = navigator.language || 'en-US';
+
+    // Update local time every second using device settings
+    const timer = setInterval(() => {
+      const now = new Date();
+      const timeString = now.toLocaleTimeString(locale, {
+        timeZone: tz,
+      });
+      setLocalTime(timeString);
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     // Initialize chart
@@ -33,6 +56,21 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
       timeScale: {
         timeVisible: true,
         secondsVisible: false,
+        // Format time based on user's device timezone and locale
+        timeFormatter: (businessDayOrTimestamp) => {
+          const locale = navigator.language || 'en-US';
+          const timestamp = typeof businessDayOrTimestamp === 'number'
+            ? businessDayOrTimestamp
+            : businessDayOrTimestamp.timestamp;
+          const date = new Date(timestamp * 1000);
+          return date.toLocaleString(locale, {
+            timeZone: timezone,
+            month: 'short',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+        },
       },
     });
 
@@ -131,7 +169,12 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
   return (
     <div className="w-full">
       <div className="flex items-center justify-between mb-2 px-4 py-2 bg-slate-800 rounded-lg">
-        <h3 className="text-xl font-bold text-white">{symbol}/USD</h3>
+        <div>
+          <h3 className="text-xl font-bold text-white">{symbol}/USD</h3>
+          <p className="text-xs text-gray-400 mt-1">
+            {timezone} • {localTime}
+          </p>
+        </div>
         <div
           className={`flex items-center gap-2 ${
             isConnected ? 'text-emerald-400' : 'text-red-400'
