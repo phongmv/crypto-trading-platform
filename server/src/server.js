@@ -170,18 +170,26 @@ app.post(
   validateTrade,
   asyncHandler(async (req, res) => {
     const { userId, symbol, type, quantity, price } = req.body;
+    const parsedUserId = parseInt(userId);
 
     const result = await tradeService.executeTrade(
-      parseInt(userId),
+      parsedUserId,
       symbol,
       type,
       new Decimal(quantity),
       new Decimal(price)
     );
 
-    // Broadcast trade execution to all connected clients
+    // Fetch updated portfolio for the user
+    const updatedPortfolio = await prisma.portfolio.findMany({
+      where: { userId: parsedUserId },
+    });
+
+    // Broadcast trade execution with updated portfolio to all connected clients
     io.emit('trade:executed', {
       ...result,
+      userId: parsedUserId,
+      portfolio: updatedPortfolio,
     });
 
     res.status(201).json({ success: true, data: result });

@@ -19,7 +19,7 @@ const PortfolioTable = ({ userId = 1 }) => {
     fetchPortfolio();
   }, [userId]);
 
-  // Connect to Socket.io for real-time prices
+  // Connect to Socket.io for real-time prices and trade updates
   useEffect(() => {
     const socket = io('/', {
       transports: ['websocket', 'polling'],
@@ -44,11 +44,27 @@ const PortfolioTable = ({ userId = 1 }) => {
       }));
     });
 
+    // Listen for trade execution events and update portfolio
+    socket.on('trade:executed', (tradeData) => {
+      // If this trade belongs to the current user, update the portfolio
+      if (tradeData.userId === userId && tradeData.portfolio) {
+        // Transform the portfolio data from the socket event
+        const updatedPortfolio = tradeData.portfolio.map((holding) => ({
+          ...holding,
+          quantity: holding.quantity.toString(),
+          avgPrice: holding.avgPrice.toString(),
+        }));
+        setPortfolio(updatedPortfolio);
+        console.log('✅ Portfolio updated from trade:', tradeData);
+      }
+    });
+
     return () => {
       socket.off('prices:current');
       socket.off('prices:update');
+      socket.off('trade:executed');
     };
-  }, []);
+  }, [userId]);
 
   // Calculate total value when portfolio or prices change
   useEffect(() => {
