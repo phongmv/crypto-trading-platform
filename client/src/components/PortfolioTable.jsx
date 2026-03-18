@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import io from 'socket.io-client';
+import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from '../utils/cryptoIcons';
 
 /**
  * PortfolioTable Component
@@ -199,10 +200,10 @@ const PortfolioTable = ({ userId = 1 }) => {
                   {/* Symbol */}
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center">
-                      <div className="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center mr-3">
-                        <span className="text-blue-400 font-bold text-sm">
-                          {holding.symbol.charAt(0)}
-                        </span>
+                      <div className={`w-8 h-8 rounded-full ${getCryptoBgColor(holding.symbol)} flex items-center justify-center mr-3`}>
+                        <div className={`${getCryptoColor(holding.symbol)}`}>
+                          {getCryptoIcon(holding.symbol, 16)}
+                        </div>
                       </div>
                       <span className="text-white font-semibold">
                         {holding.symbol}

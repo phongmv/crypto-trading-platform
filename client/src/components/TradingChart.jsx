@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createChart } from 'lightweight-charts';
 import io from 'socket.io-client';
+import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from '../utils/cryptoIcons';
 
 /**
  * TradingChart Component
@@ -232,11 +233,18 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
     <div className="w-full">
       {/* Chart Header */}
       <div className="flex items-center justify-between mb-4 px-4 py-3 bg-slate-800 rounded-lg">
-        <div>
-          <h3 className="text-xl font-bold text-white">{symbol}/USD</h3>
-          <p className="text-xs text-gray-400 mt-1">
-            {timezone} • {localTime}
-          </p>
+        <div className="flex items-center gap-3">
+          <div className={`w-10 h-10 rounded-full ${getCryptoBgColor(symbol)} flex items-center justify-center`}>
+            <div className={`${getCryptoColor(symbol)}`}>
+              {getCryptoIcon(symbol, 20)}
+            </div>
+          </div>
+          <div>
+            <h3 className={`text-xl font-bold ${getCryptoColor(symbol)}`}>{symbol}/USD</h3>
+            <p className="text-xs text-gray-400 mt-1">
+              {timezone} • {localTime}
+            </p>
+          </div>
         </div>
         <div
           className={`flex items-center gap-2 ${

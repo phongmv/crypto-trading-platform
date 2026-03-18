@@ -3,6 +3,7 @@ import TradingChart from './components/TradingChart';
 import TradeForm from './components/TradeForm';
 import PortfolioTable from './components/PortfolioTable';
 import LoginPage from './pages/LoginPage';
+import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from './utils/cryptoIcons';
 import io from 'socket.io-client';
 
 /**
@@ -216,12 +217,19 @@ function App() {
               onClick={() => setSelectedSymbol(symbol)}
               className={`p-4 rounded-lg border-2 transition-all ${
                 selectedSymbol === symbol
-                  ? 'bg-blue-500/20 border-blue-500'
+                  ? `${getCryptoBgColor(symbol)} border-${symbol === 'BTC' ? 'orange' : symbol === 'ETH' ? 'purple' : 'green'}-500`
                   : 'bg-slate-800 border-slate-700 hover:border-slate-600'
               }`}
             >
-              <div className="text-sm text-gray-400 mb-1">{symbol}</div>
-              <div className="text-2xl font-bold text-white">
+              <div className="flex items-center gap-3 mb-2">
+                <div className={`w-8 h-8 rounded-full ${getCryptoBgColor(symbol)} flex items-center justify-center`}>
+                  <div className={`${getCryptoColor(symbol)}`}>
+                    {getCryptoIcon(symbol, 16)}
+                  </div>
+                </div>
+                <div className="text-sm text-gray-400 font-semibold">{symbol}</div>
+              </div>
+              <div className={`text-2xl font-bold ${getCryptoColor(symbol)}`}>
                 ${parseFloat(price).toFixed(2)}
               </div>
             </button>
