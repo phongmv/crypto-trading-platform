@@ -7,48 +7,33 @@ import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from '../utils/crypto
  * TradingChart Component
  * Displays real-time price chart using lightweight-charts
  * Subscribes to Socket.io price feed for live updates
+ * Persists data for each crypto symbol separately
  */
 const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const seriesRef = useRef(null);
   const socketRef = useRef(null);
-  const [priceData, setPriceData] = useState([]);
+  // Store price data for each symbol separately
+  const priceDataRef = useRef({
+    BTC: [],
+    ETH: [],
+    SOL: [],
+  });
   const [isConnected, setIsConnected] = useState(false);
   const [timezone, setTimezone] = useState('');
   const [localTime, setLocalTime] = useState('');
-  const [chartMode, setChartMode] = useState('candlestick'); // candlestick, line, bar, area
-  const [theme, setTheme] = useState('dark'); // dark, light, professional
+  const [chartMode, setChartMode] = useState('area'); // area, line
 
-  // Chart color schemes based on theme
-  const colorSchemes = {
-    dark: {
-      background: '#0f172a',
-      textColor: '#d1d5db',
-      gridColor: '#1e293b',
-      upColor: '#10b981',
-      downColor: '#ef4444',
-      lineColor: '#3b82f6',
-      areaColor: 'rgba(59, 130, 246, 0.1)',
-    },
-    light: {
-      background: '#ffffff',
-      textColor: '#1f2937',
-      gridColor: '#e5e7eb',
-      upColor: '#059669',
-      downColor: '#dc2626',
-      lineColor: '#2563eb',
-      areaColor: 'rgba(37, 99, 235, 0.1)',
-    },
-    professional: {
-      background: '#1a1f2e',
-      textColor: '#c5cfe9',
-      gridColor: '#2d3748',
-      upColor: '#00d9a3',
-      downColor: '#ff6b6b',
-      lineColor: '#4a9eff',
-      areaColor: 'rgba(74, 158, 255, 0.15)',
-    },
+  // Chart color scheme (dark theme only)
+  const colorScheme = {
+    background: '#0f172a',
+    textColor: '#d1d5db',
+    gridColor: '#1e293b',
+    upColor: '#10b981',
+    downColor: '#ef4444',
+    lineColor: '#3b82f6',
+    areaColor: 'rgba(59, 130, 246, 0.1)',
   };
 
   // Get user's timezone and locale
@@ -72,65 +57,13 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
     return () => clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    // Initialize chart
-    if (!containerRef.current) return;
-
-    const colors = colorSchemes[theme];
-
-    const chart = createChart(containerRef.current, {
-      width: containerRef.current.clientWidth,
-      height: height,
-      layout: {
-        background: { color: colors.background },
-        textColor: colors.textColor,
-      },
-      grid: {
-        vertLines: { color: colors.gridColor },
-        hLines: { color: colors.gridColor },
-      },
-      timeScale: {
-        timeVisible: true,
-        secondsVisible: false,
-        timeFormatter: (businessDayOrTimestamp) => {
-          const locale = navigator.language || 'en-US';
-          const timestamp = typeof businessDayOrTimestamp === 'number'
-            ? businessDayOrTimestamp
-            : businessDayOrTimestamp.timestamp;
-          const date = new Date(timestamp * 1000);
-          return date.toLocaleString(locale, {
-            timeZone: timezone,
-            month: 'short',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-          });
-        },
-      },
-    });
-
-    chartRef.current = chart;
-
-    // Create series based on chart mode
+  // Helper function to create series based on chart mode
+  const createSeries = (chart, colors) => {
     let series;
-    if (chartMode === 'candlestick') {
-      series = chart.addCandlestickSeries({
-        upColor: colors.upColor,
-        downColor: colors.downColor,
-        borderUpColor: colors.upColor,
-        borderDownColor: colors.downColor,
-        wickUpColor: colors.upColor,
-        wickDownColor: colors.downColor,
-      });
-    } else if (chartMode === 'line') {
+    if (chartMode === 'line') {
       series = chart.addLineSeries({
         color: colors.lineColor,
         lineWidth: 2,
-      });
-    } else if (chartMode === 'bar') {
-      series = chart.addBarSeries({
-        upColor: colors.upColor,
-        downColor: colors.downColor,
       });
     } else if (chartMode === 'area') {
       series = chart.addAreaSeries({
@@ -142,6 +75,98 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
     }
 
     seriesRef.current = series;
+  };
+
+  const updateChart = (price) => {
+    if (!seriesRef.current) return;
+
+    const numPrice = Number(price);
+    if (isNaN(numPrice)) {
+      console.error('Invalid price received:', price);
+      return;
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+
+    // Get data for current symbol
+    const symbolData = priceDataRef.current[symbol];
+    const lastDataPoint = symbolData[symbolData.length - 1];
+
+    if (lastDataPoint && lastDataPoint.time === now) {
+      // Update the last data point instead of adding a new one
+      const updatedData = {
+        time: now,
+        value: numPrice,
+      };
+
+      symbolData[symbolData.length - 1] = updatedData;
+      seriesRef.current.update(updatedData);
+    } else {
+      // Add new data point
+      const newData = {
+        time: now,
+        value: numPrice,
+      };
+
+      // Keep last 100 data points
+      if (symbolData.length >= 100) {
+        symbolData.shift();
+      }
+      symbolData.push(newData);
+      seriesRef.current.update(newData);
+    }
+  };
+
+  // Initialize chart only once when symbol changes
+  useEffect(() => {
+    if (!containerRef.current) return;
+
+    const chart = createChart(containerRef.current, {
+      width: containerRef.current.clientWidth,
+      height: height,
+      layout: {
+        background: { color: colorScheme.background },
+        textColor: colorScheme.textColor,
+      },
+      grid: {
+        vertLines: { color: colorScheme.gridColor },
+        hLines: { color: colorScheme.gridColor },
+      },
+      timeScale: {
+        timeVisible: true,
+        secondsVisible: false,
+      },
+    });
+
+    chartRef.current = chart;
+
+    // Create series based on chart mode
+    createSeries(chart, colorScheme);
+
+    // Load historical data for this symbol
+    const symbolData = priceDataRef.current[symbol];
+    if (symbolData.length > 0) {
+      // Remove duplicates and ensure data is sorted by time
+      let uniqueData = [];
+      const seenTimes = new Set();
+
+      // Sort data by time first
+      const sortedData = [...symbolData].sort((a, b) => a.time - b.time);
+
+      // Remove duplicates, keeping the last occurrence
+      for (const item of sortedData) {
+        if (!seenTimes.has(item.time)) {
+          uniqueData.push(item);
+          seenTimes.add(item.time);
+        }
+      }
+
+      // Set historical data
+      if (uniqueData.length > 0) {
+        seriesRef.current.setData(uniqueData);
+        chartRef.current.timeScale().fitContent();
+      }
+    }
 
     // Handle window resize
     const handleResize = () => {
@@ -196,38 +221,54 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
         chartRef.current.remove();
       }
     };
-  }, [symbol, height, chartMode, theme, timezone]);
+  }, [symbol, height]);
 
-  const updateChart = (price) => {
-    if (!seriesRef.current) return;
+  // Update chart styling when mode changes (without recreating chart)
+  useEffect(() => {
+    if (!chartRef.current || !seriesRef.current) return;
 
-    const numPrice = Number(price);
-    if (isNaN(numPrice)) {
-      console.error('Invalid price received:', price);
-      return;
+    // Update chart background and text colors
+    chartRef.current.applyOptions({
+      layout: {
+        background: { color: colorScheme.background },
+        textColor: colorScheme.textColor,
+      },
+      grid: {
+        vertLines: { color: colorScheme.gridColor },
+        hLines: { color: colorScheme.gridColor },
+      },
+    });
+
+    // Remove old series and create new one with updated colors
+    chartRef.current.removeSeries(seriesRef.current);
+    createSeries(chartRef.current, colorScheme);
+
+    // Re-plot all historical data for current symbol with new series
+    const symbolData = priceDataRef.current[symbol];
+    if (symbolData.length > 0) {
+      // Remove duplicates and ensure data is sorted by time
+      let uniqueData = [];
+      const seenTimes = new Set();
+
+      // Sort data by time first
+      const sortedData = [...symbolData].sort((a, b) => a.time - b.time);
+
+      // Remove duplicates, keeping the last occurrence
+      for (const item of sortedData) {
+        if (!seenTimes.has(item.time)) {
+          uniqueData.push(item);
+          seenTimes.add(item.time);
+        }
+      }
+
+
+      // Only set data if we have valid data
+      if (uniqueData.length > 0) {
+        seriesRef.current.setData(uniqueData);
+        chartRef.current.timeScale().fitContent();
+      }
     }
-
-    const now = Math.floor(Date.now() / 1000);
-
-    if (chartMode === 'candlestick' || chartMode === 'bar') {
-      const newCandle = {
-        time: now,
-        open: numPrice,
-        high: numPrice * 1.001,
-        low: numPrice * 0.999,
-        close: numPrice,
-      };
-      setPriceData((prev) => [...prev.slice(-99), newCandle]);
-      seriesRef.current.update(newCandle);
-    } else if (chartMode === 'line' || chartMode === 'area') {
-      const newPoint = {
-        time: now,
-        value: numPrice,
-      };
-      setPriceData((prev) => [...prev.slice(-99), newPoint]);
-      seriesRef.current.update(newPoint);
-    }
-  };
+  }, [chartMode]);
 
   return (
     <div className="w-full">
@@ -265,7 +306,7 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
       {/* Chart Mode Selector */}
       <div className="flex gap-2 mb-3 px-2">
         <div className="flex gap-1">
-          {['candlestick', 'line', 'bar', 'area'].map((mode) => (
+          {['area', 'line'].map((mode) => (
             <button
               key={mode}
               onClick={() => setChartMode(mode)}
@@ -276,23 +317,6 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
               }`}
             >
               {mode.charAt(0).toUpperCase() + mode.slice(1)}
-            </button>
-          ))}
-        </div>
-
-        {/* Theme Selector */}
-        <div className="flex gap-1 ml-auto">
-          {['dark', 'light', 'professional'].map((thm) => (
-            <button
-              key={thm}
-              onClick={() => setTheme(thm)}
-              className={`px-3 py-1 rounded text-xs font-semibold transition-all ${
-                theme === thm
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-slate-700 text-gray-300 hover:bg-slate-600'
-              }`}
-            >
-              {thm.charAt(0).toUpperCase() + thm.slice(1)}
             </button>
           ))}
         </div>
@@ -308,4 +332,3 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
 };
 
 export default TradingChart;
-
