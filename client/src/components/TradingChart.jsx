@@ -10,12 +10,45 @@ import io from 'socket.io-client';
 const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
   const containerRef = useRef(null);
   const chartRef = useRef(null);
-  const candleSeriesRef = useRef(null);
+  const seriesRef = useRef(null);
   const socketRef = useRef(null);
   const [priceData, setPriceData] = useState([]);
   const [isConnected, setIsConnected] = useState(false);
   const [timezone, setTimezone] = useState('');
   const [localTime, setLocalTime] = useState('');
+  const [chartMode, setChartMode] = useState('candlestick'); // candlestick, line, bar, area
+  const [theme, setTheme] = useState('dark'); // dark, light, professional
+
+  // Chart color schemes based on theme
+  const colorSchemes = {
+    dark: {
+      background: '#0f172a',
+      textColor: '#d1d5db',
+      gridColor: '#1e293b',
+      upColor: '#10b981',
+      downColor: '#ef4444',
+      lineColor: '#3b82f6',
+      areaColor: 'rgba(59, 130, 246, 0.1)',
+    },
+    light: {
+      background: '#ffffff',
+      textColor: '#1f2937',
+      gridColor: '#e5e7eb',
+      upColor: '#059669',
+      downColor: '#dc2626',
+      lineColor: '#2563eb',
+      areaColor: 'rgba(37, 99, 235, 0.1)',
+    },
+    professional: {
+      background: '#1a1f2e',
+      textColor: '#c5cfe9',
+      gridColor: '#2d3748',
+      upColor: '#00d9a3',
+      downColor: '#ff6b6b',
+      lineColor: '#4a9eff',
+      areaColor: 'rgba(74, 158, 255, 0.15)',
+    },
+  };
 
   // Get user's timezone and locale
   useEffect(() => {
@@ -42,21 +75,22 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
     // Initialize chart
     if (!containerRef.current) return;
 
+    const colors = colorSchemes[theme];
+
     const chart = createChart(containerRef.current, {
       width: containerRef.current.clientWidth,
       height: height,
       layout: {
-        background: { color: '#0f172a' },
-        textColor: '#d1d5db',
+        background: { color: colors.background },
+        textColor: colors.textColor,
       },
       grid: {
-        vertLines: { color: '#1e293b' },
-        hLines: { color: '#1e293b' },
+        vertLines: { color: colors.gridColor },
+        hLines: { color: colors.gridColor },
       },
       timeScale: {
         timeVisible: true,
         secondsVisible: false,
-        // Format time based on user's device timezone and locale
         timeFormatter: (businessDayOrTimestamp) => {
           const locale = navigator.language || 'en-US';
           const timestamp = typeof businessDayOrTimestamp === 'number'
@@ -75,15 +109,38 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
     });
 
     chartRef.current = chart;
-    const candleSeries = chart.addCandlestickSeries({
-      upColor: '#10b981',
-      downColor: '#ef4444',
-      borderUpColor: '#10b981',
-      borderDownColor: '#ef4444',
-      wickUpColor: '#10b981',
-      wickDownColor: '#ef4444',
-    });
-    candleSeriesRef.current = candleSeries;
+
+    // Create series based on chart mode
+    let series;
+    if (chartMode === 'candlestick') {
+      series = chart.addCandlestickSeries({
+        upColor: colors.upColor,
+        downColor: colors.downColor,
+        borderUpColor: colors.upColor,
+        borderDownColor: colors.downColor,
+        wickUpColor: colors.upColor,
+        wickDownColor: colors.downColor,
+      });
+    } else if (chartMode === 'line') {
+      series = chart.addLineSeries({
+        color: colors.lineColor,
+        lineWidth: 2,
+      });
+    } else if (chartMode === 'bar') {
+      series = chart.addBarSeries({
+        upColor: colors.upColor,
+        downColor: colors.downColor,
+      });
+    } else if (chartMode === 'area') {
+      series = chart.addAreaSeries({
+        lineColor: colors.lineColor,
+        topColor: colors.areaColor,
+        bottomColor: colors.background,
+        lineWidth: 2,
+      });
+    }
+
+    seriesRef.current = series;
 
     // Handle window resize
     const handleResize = () => {
@@ -108,7 +165,6 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
     socket.on('connect', () => {
       setIsConnected(true);
       console.log('✅ Connected to price feed');
-      // Request current prices after reconnecting
       socket.emit('request:prices');
     });
 
@@ -117,7 +173,6 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
       console.log('❌ Disconnected from price feed');
     });
 
-    // Subscribe to price updates
     socket.on('prices:current', (prices) => {
       if (prices[symbol]) {
         updateChart(prices[symbol]);
@@ -130,7 +185,6 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
       }
     });
 
-    // Cleanup
     return () => {
       window.removeEventListener('resize', handleResize);
       socket.off('connect');
@@ -141,12 +195,11 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
         chartRef.current.remove();
       }
     };
-  }, [symbol, height]);
+  }, [symbol, height, chartMode, theme, timezone]);
 
   const updateChart = (price) => {
-    if (!candleSeriesRef.current) return;
+    if (!seriesRef.current) return;
 
-    // Convert price to number in case it's received as a string from socket.io
     const numPrice = Number(price);
     if (isNaN(numPrice)) {
       console.error('Invalid price received:', price);
@@ -154,21 +207,31 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
     }
 
     const now = Math.floor(Date.now() / 1000);
-    const newCandle = {
-      time: now,
-      open: numPrice,
-      high: numPrice * 1.001,
-      low: numPrice * 0.999,
-      close: numPrice,
-    };
 
-    setPriceData((prev) => [...prev.slice(-99), newCandle]);
-    candleSeriesRef.current.update(newCandle);
+    if (chartMode === 'candlestick' || chartMode === 'bar') {
+      const newCandle = {
+        time: now,
+        open: numPrice,
+        high: numPrice * 1.001,
+        low: numPrice * 0.999,
+        close: numPrice,
+      };
+      setPriceData((prev) => [...prev.slice(-99), newCandle]);
+      seriesRef.current.update(newCandle);
+    } else if (chartMode === 'line' || chartMode === 'area') {
+      const newPoint = {
+        time: now,
+        value: numPrice,
+      };
+      setPriceData((prev) => [...prev.slice(-99), newPoint]);
+      seriesRef.current.update(newPoint);
+    }
   };
 
   return (
     <div className="w-full">
-      <div className="flex items-center justify-between mb-2 px-4 py-2 bg-slate-800 rounded-lg">
+      {/* Chart Header */}
+      <div className="flex items-center justify-between mb-4 px-4 py-3 bg-slate-800 rounded-lg">
         <div>
           <h3 className="text-xl font-bold text-white">{symbol}/USD</h3>
           <p className="text-xs text-gray-400 mt-1">
@@ -190,6 +253,44 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
           </span>
         </div>
       </div>
+
+      {/* Chart Mode Selector */}
+      <div className="flex gap-2 mb-3 px-2">
+        <div className="flex gap-1">
+          {['candlestick', 'line', 'bar', 'area'].map((mode) => (
+            <button
+              key={mode}
+              onClick={() => setChartMode(mode)}
+              className={`px-3 py-1 rounded text-xs font-semibold transition-all ${
+                chartMode === mode
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-slate-700 text-gray-300 hover:bg-slate-600'
+              }`}
+            >
+              {mode.charAt(0).toUpperCase() + mode.slice(1)}
+            </button>
+          ))}
+        </div>
+
+        {/* Theme Selector */}
+        <div className="flex gap-1 ml-auto">
+          {['dark', 'light', 'professional'].map((thm) => (
+            <button
+              key={thm}
+              onClick={() => setTheme(thm)}
+              className={`px-3 py-1 rounded text-xs font-semibold transition-all ${
+                theme === thm
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-slate-700 text-gray-300 hover:bg-slate-600'
+              }`}
+            >
+              {thm.charAt(0).toUpperCase() + thm.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Chart Container */}
       <div
         ref={containerRef}
         className="rounded-lg overflow-hidden border border-slate-700"

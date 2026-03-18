@@ -107,9 +107,7 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
   };
 
   return (
-    <div className="w-full max-w-md bg-slate-800 rounded-lg p-6 border border-slate-700">
-      <h2 className="text-2xl font-bold text-white mb-6">Trade</h2>
-
+    <div className="w-full bg-slate-700/30 rounded-lg p-0">
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Symbol Selection */}
         <div>

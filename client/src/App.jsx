@@ -18,6 +18,7 @@ function App() {
   const [selectedSymbol, setSelectedSymbol] = useState('BTC');
   const [isConnected, setIsConnected] = useState(false);
   const [prices, setPrices] = useState({ BTC: 0, ETH: 0, SOL: 0 });
+  const [isTradeModalOpen, setIsTradeModalOpen] = useState(false);
 
   // Check if user is logged in on mount
   useEffect(() => {
@@ -228,23 +229,51 @@ function App() {
         </div>
 
         {/* Dashboard Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Left Column: Chart and Form */}
-          <div className="lg:col-span-2 space-y-8">
-            {/* Trading Chart */}
-            <div className="bg-slate-800 rounded-lg p-4 border border-slate-700">
-              <TradingChart symbol={selectedSymbol} height={400} />
-            </div>
-
-            {/* Trading Form */}
-            <TradeForm userId={userId} onTradeSuccess={handleTradeSuccess} />
+        <div className="grid grid-cols-1 gap-8">
+          {/* Trading Chart - Full Width */}
+          <div className="w-full bg-slate-800 rounded-lg p-4 border border-slate-700">
+            <TradingChart symbol={selectedSymbol} height={400} />
           </div>
 
-          {/* Right Column: Portfolio */}
-          <div className="lg:col-span-1">
+          {/* Portfolio - Full Width with Trade Button */}
+          <div className="w-full relative">
+            <button
+              onClick={() => setIsTradeModalOpen(true)}
+              className="absolute top-6 right-6 z-10 px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition-all hover:shadow-lg"
+            >
+              Trade
+            </button>
             <PortfolioTable userId={userId} />
           </div>
         </div>
+
+        {/* Trade Modal */}
+        {isTradeModalOpen && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <div className="bg-slate-800 rounded-lg border border-slate-700 max-w-md w-full shadow-2xl">
+              <div className="flex justify-between items-center p-6 border-b border-slate-700">
+                <h2 className="text-2xl font-bold text-white">Trade</h2>
+                <button
+                  onClick={() => setIsTradeModalOpen(false)}
+                  className="text-gray-400 hover:text-white transition-colors"
+                >
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+              <div className="p-6">
+                <TradeForm
+                  userId={userId}
+                  onTradeSuccess={(data) => {
+                    handleTradeSuccess(data);
+                    setIsTradeModalOpen(false);
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Portfolio Table - Full Width on Mobile */}
         <div className="mt-8 block lg:hidden">
