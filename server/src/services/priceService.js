@@ -10,6 +10,7 @@ class PriceService {
     };
     this.ws = null;
     this.subscribers = [];
+    this.orderChecker = null; // Callback for checking orders
     this.reconnectInterval = 5000;
     this.reconnectAttempts = 0;
     this.maxReconnectAttempts = 5;
@@ -138,6 +139,22 @@ class PriceService {
         console.error('Error in price subscriber:', error.message);
       }
     });
+
+    // Check if any orders need to be executed
+    if (this.orderChecker) {
+      try {
+        this.orderChecker(priceUpdate.symbol, parseFloat(priceUpdate.price));
+      } catch (error) {
+        console.error('Error checking orders:', error.message);
+      }
+    }
+  }
+
+  /**
+   * Set order checker callback (called when prices update)
+   */
+  setOrderChecker(callback) {
+    this.orderChecker = callback;
   }
 
   /**

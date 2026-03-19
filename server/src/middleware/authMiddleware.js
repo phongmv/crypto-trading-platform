@@ -15,7 +15,23 @@ export const verifyToken = async (req, res, next) => {
     }
 
     const decoded = await authService.verifyToken(token);
-    req.user = decoded;
+
+    // Normalize payload shape for backward/forward compatibility.
+    // Some tokens use { userId }, others might use { id }.
+    const normalizedUserId = decoded?.id ?? decoded?.userId;
+    if (!normalizedUserId) {
+      return res.status(401).json({
+        success: false,
+        error: 'Invalid token payload (missing user id)',
+      });
+    }
+
+    req.user = {
+      ...decoded,
+      id: normalizedUserId,
+      userId: normalizedUserId,
+    };
+
     next();
   } catch (error) {
     return res.status(401).json({
@@ -63,4 +79,3 @@ export const validateLogin = (req, res, next) => {
 
   next();
 };
-

@@ -18,7 +18,6 @@ export {
   errorHandler,
   validateMarketOrder,
   validateLimitOrder,
-  validateCancelOrder,
   validateUserIdParam,
   requestLogger,
   corsConfig,

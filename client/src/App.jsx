@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import TradingChart from './components/TradingChart';
 import TradeForm from './components/TradeForm';
+import OrderForm from './components/OrderForm';
 import PortfolioTable from './components/PortfolioTable';
+import OrdersList from './components/OrdersList';
 import LoginPage from './pages/LoginPage';
 import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from './utils/cryptoIcons';
 import io from 'socket.io-client';
@@ -20,6 +22,8 @@ function App() {
   const [isConnected, setIsConnected] = useState(false);
   const [prices, setPrices] = useState({ BTC: 0, ETH: 0, SOL: 0 });
   const [isTradeModalOpen, setIsTradeModalOpen] = useState(false);
+  const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
+  const [ordersRefreshTrigger, setOrdersRefreshTrigger] = useState(0);
 
   // Check if user is logged in on mount
   useEffect(() => {
@@ -46,8 +50,6 @@ function App() {
       fetchBalance();
     }
   }, [userId]);
-
-  // ...existing code...
 
   // Connect to real-time updates
   useEffect(() => {
@@ -90,12 +92,21 @@ function App() {
       }
     });
 
+    socket.on('orders:updated', (payload) => {
+      // Refresh active orders list
+      setOrdersRefreshTrigger((prev) => prev + 1);
+      // Refresh balance in case an auto trade was executed for this user
+      if (userId) fetchBalance();
+      console.log('📌 Orders updated:', payload);
+    });
+
     return () => {
       socket.off('connect');
       socket.off('disconnect');
       socket.off('prices:current');
       socket.off('prices:update');
       socket.off('trade:executed');
+      socket.off('orders:updated');
     };
   }, [userId]);
 
@@ -245,14 +256,25 @@ function App() {
 
           {/* Portfolio - Full Width with Trade Button */}
           <div className="w-full relative">
-            <button
-              onClick={() => setIsTradeModalOpen(true)}
-              className="absolute top-6 right-6 z-10 px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition-all hover:shadow-lg"
-            >
-              Trade
-            </button>
+            <div className="absolute top-6 right-6 z-10 flex gap-2">
+              <button
+                onClick={() => setIsOrderModalOpen(true)}
+                className="px-6 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg transition-all hover:shadow-lg"
+              >
+                Set Order
+              </button>
+              <button
+                onClick={() => setIsTradeModalOpen(true)}
+                className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition-all hover:shadow-lg"
+              >
+                Trade
+              </button>
+            </div>
             <PortfolioTable userId={userId} />
           </div>
+
+          {/* Active Orders */}
+          <OrdersList refreshTrigger={ordersRefreshTrigger} />
         </div>
 
         {/* Trade Modal */}
@@ -283,6 +305,33 @@ function App() {
           </div>
         )}
 
+        {/* Order Modal */}
+        {isOrderModalOpen && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <div className="bg-slate-800 rounded-lg border border-slate-700 max-w-md w-full shadow-2xl max-h-[90vh] overflow-y-auto">
+              <div className="flex justify-between items-center p-6 border-b border-slate-700 sticky top-0 bg-slate-800">
+                <h2 className="text-2xl font-bold text-white">Set Automatic Order</h2>
+                <button
+                  onClick={() => setIsOrderModalOpen(false)}
+                  className="text-gray-400 hover:text-white transition-colors"
+                >
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+              <div className="p-6">
+                <OrderForm
+                  onOrderSuccess={(data) => {
+                    setOrdersRefreshTrigger(prev => prev + 1);
+                    setIsOrderModalOpen(false);
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Portfolio Table - Full Width on Mobile */}
         <div className="mt-8 block lg:hidden">
           <PortfolioTable userId={userId} />
@@ -303,4 +352,3 @@ function App() {
 }
 
 export default App;
-

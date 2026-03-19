@@ -8,14 +8,15 @@ datasource db {
 }
 
 model User {
-  id           Int      @id @default(autoincrement())
-  email        String   @unique
+  id           Int            @id @default(autoincrement())
+  email        String         @unique
   password     String
-  balance      Decimal  @default(10000)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  balance      Decimal        @default(10000)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
   Portfolio    Portfolio[]
   Transaction  Transaction[]
+  PendingOrder PendingOrder[]
 }
 
 model Portfolio {
@@ -32,7 +33,7 @@ model Portfolio {
 }
 
 model Transaction {
-  id        Int      @id @default(autoincrement())
+  id        Int               @id @default(autoincrement())
   userId    Int
   symbol    String
   type      TransactionType
@@ -40,9 +41,9 @@ model Transaction {
   price     Decimal
   amount    Decimal
   status    TransactionStatus
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  User      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  User      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 enum TransactionType {
@@ -58,5 +59,35 @@ enum OrderType {
 enum TransactionStatus {
   COMPLETED
   PENDING
+  CANCELLED
+}
+
+enum OrderCondition {
+  ABOVE
+  BELOW
+}
+
+model PendingOrder {
+  id          Int             @id @default(autoincrement())
+  userId      Int
+  symbol      String
+  type        OrderType       @default(LIMIT)
+  tradeType   TransactionType
+  condition   OrderCondition
+  targetPrice Decimal
+  quantity    Decimal
+  status      OrderStatus     @default(ACTIVE)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  User        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([symbol])
+  @@index([status])
+}
+
+enum OrderStatus {
+  ACTIVE
+  FILLED
   CANCELLED
 }

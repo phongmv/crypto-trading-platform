@@ -4,6 +4,7 @@ import http from 'http';
 import { PrismaClient } from '@prisma/client';
 import priceService from './services/priceService.js';
 import tradeService from './services/tradeService.js';
+import OrderService from './services/orderService.js';
 import authService from './services/authService.js';
 import HealthCheck from './utils/healthCheck.js';
 import Decimal from 'decimal.js';
@@ -14,7 +15,6 @@ import {
   validateMarketOrder,
   validateLimitOrder,
   validateTrade,
-  validateCancelOrder,
   validateUserIdParam,
   requestLogger,
   corsConfig,
@@ -42,6 +42,7 @@ const io = new Server(server, {
 });
 
 const prisma = new PrismaClient();
+const orderService = new OrderService(prisma);
 const PORT = process.env.PORT || 5001;
 
 // Middleware
@@ -293,19 +294,186 @@ app.post(
  */
 app.post(
   '/api/orders/:orderId/cancel',
-  validateCancelOrder,
+  verifyToken,
   asyncHandler(async (req, res) => {
-    const { orderId } = req.params;
-    const { userId } = req.body;
+    const orderId = parseInt(req.params.orderId);
+    const userId = parseInt(req.user.id);
 
-    const result = await tradeService.cancelLimitOrder(
-      parseInt(orderId),
-      parseInt(userId)
+    const order = await orderService.cancelOrder(orderId, userId);
+
+    io.emit('order:cancelled', { orderId: order.id, symbol: order.symbol });
+
+    res.json({ success: true, data: order });
+  })
+);
+
+/**
+ * Set an automatic order (buy/sell when price crosses a threshold)
+ * Examples:
+ * - SOL ABOVE 94 -> BUY
+ * - BTC BELOW 80000 -> SELL
+ */
+app.post(
+  '/api/set-order',
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const { symbol, tradeType, condition, targetPrice, quantity } = req.body;
+    const userId = parseInt(req.user.id);
+
+    // Validate inputs
+    if (!symbol || !['BTC', 'ETH', 'SOL'].includes(symbol)) {
+      return res.status(400).json({ success: false, error: 'Invalid symbol' });
+    }
+    if (!tradeType || !['BUY', 'SELL'].includes(tradeType)) {
+      return res.status(400).json({ success: false, error: 'Invalid trade type' });
+    }
+    if (!condition || !['ABOVE', 'BELOW'].includes(condition)) {
+      return res.status(400).json({ success: false, error: 'Invalid condition (ABOVE/BELOW)' });
+    }
+
+    const parsedTargetPrice = Number(targetPrice);
+    const parsedQuantity = Number(quantity);
+
+    if (!Number.isFinite(parsedTargetPrice) || parsedTargetPrice <= 0) {
+      return res.status(400).json({ success: false, error: 'Invalid target price' });
+    }
+    if (!Number.isFinite(parsedQuantity) || parsedQuantity <= 0) {
+      return res.status(400).json({ success: false, error: 'Invalid quantity' });
+    }
+
+    const order = await orderService.createOrder(
+      userId,
+      symbol,
+      tradeType,
+      condition,
+      parsedTargetPrice,
+      parsedQuantity
     );
 
-    io.emit('order:cancelled', { orderId: parseInt(orderId) });
+    // Immediately evaluate in case the market already matches the condition
+    try {
+      const current = priceService.getPrice(symbol).toString();
+      await orderService.checkAndExecuteOrders(symbol, parseFloat(current));
+    } catch (e) {
+      console.error('Immediate order evaluation failed:', e?.message || e);
+    }
 
-    res.json({ success: true, data: result });
+    // Broadcast new order to all clients
+    io.emit('order:created', {
+      ...order,
+    });
+
+    res.status(201).json({
+      success: true,
+      data: order,
+    });
+  })
+);
+
+/**
+ * Debug endpoint - Check database and PendingOrder table
+ */
+app.get('/api/debug/db-check', asyncHandler(async (req, res) => {
+  try {
+    // Test database connection
+    await prisma.$queryRaw`SELECT 1`;
+
+    // Check if PendingOrder table exists
+    const result = await prisma.$queryRaw`
+      SELECT COUNT(*) as count FROM information_schema.TABLES 
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'PendingOrder'
+    `;
+
+    const tableExists = result[0].count > 0;
+
+    // Try to count orders
+    let orderCount = 0;
+    let orderError = null;
+
+    if (tableExists) {
+      try {
+        orderCount = await prisma.pendingOrder.count();
+      } catch (e) {
+        orderError = e.message;
+      }
+    }
+
+    res.json({
+      success: true,
+      database: 'connected',
+      pendingOrderTableExists: tableExists,
+      orderCount: orderCount,
+      error: orderError,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error.message,
+    });
+  }
+}));
+
+/**
+ * Get user's active orders
+ */
+app.get(
+  '/api/orders',
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const userId = parseInt(req.user.id);
+    const orders = await orderService.getUserOrders(userId);
+
+    res.json({
+      success: true,
+      data: orders,
+    });
+  })
+);
+
+/**
+ * Get order history
+ */
+app.get(
+  '/api/orders/history/:limit?',
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const userId = parseInt(req.user.id);
+    const limit = req.params.limit ? parseInt(req.params.limit) : 50;
+    const orders = await orderService.getOrderHistory(userId, limit);
+
+    res.json({
+      success: true,
+      data: orders,
+    });
+  })
+);
+
+
+/**
+ * Update an order
+ */
+app.put(
+  '/api/orders/:orderId',
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const orderId = parseInt(req.params.orderId);
+    const userId = parseInt(req.user.id);
+    const { triggerPrice, targetPrice, quantity } = req.body;
+
+    const order = await orderService.updateOrder(orderId, userId, {
+      targetPrice: targetPrice || triggerPrice,
+      quantity,
+    });
+
+    // Broadcast order update
+    io.emit('order:updated', {
+      ...order,
+    });
+
+    res.json({
+      success: true,
+      data: order,
+    });
   })
 );
 
@@ -364,14 +532,29 @@ async function startServer() {
     // Start price service
     priceService.start();
 
-    // Start limit order monitoring
-    tradeService.startLimitOrderMonitoring();
+    // Set order checker callback
+    priceService.setOrderChecker(async (symbol, currentPrice) => {
+      try {
+        const executedOrders = await orderService.checkAndExecuteOrders(symbol, currentPrice);
+        if (executedOrders.length > 0) {
+          console.log(`📊 ${executedOrders.length} order(s) executed for ${symbol}`);
+
+          // Notify clients so UI can refresh without reload
+          io.emit('orders:updated', {
+            symbol,
+            executedOrderIds: executedOrders.map((o) => o.id),
+          });
+        }
+      } catch (error) {
+        console.error('Error checking and executing orders:', error);
+      }
+    });
 
     // Start HTTP server
     server.listen(PORT, () => {
       console.log(`🚀 Server running on port ${PORT}`);
       console.log(`📊 Price service active`);
-      console.log(`💹 Limit order monitoring active`);
+      console.log(`🤖 Automatic order execution active`);
     });
   } catch (error) {
     console.error('❌ Failed to start server:', error.message);
@@ -399,4 +582,3 @@ process.on('SIGINT', async () => {
 });
 
 startServer();
-
