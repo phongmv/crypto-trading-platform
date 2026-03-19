@@ -100,9 +100,7 @@ const OrderForm = ({ onOrderSuccess = null }) => {
   };
 
   return (
-    <div className="w-full bg-slate-800 rounded-lg p-6 border border-slate-700">
-      <h2 className="text-2xl font-bold text-white mb-4">Set Automatic Order</h2>
-
+    <div className="w-full">
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Symbol Selection */}
         <div>
@@ -229,18 +227,6 @@ const OrderForm = ({ onOrderSuccess = null }) => {
           />
         </div>
 
-        {/* Order Summary */}
-        {targetPrice && quantity && (
-          <div className="bg-slate-700 rounded-lg p-4">
-            <p className="text-sm text-gray-400">Order Summary</p>
-            <p className="text-white font-semibold mt-2">
-              {type} {quantity} {symbol} when price is {condition} ${targetPrice}
-            </p>
-            <p className="text-xs text-gray-500 mt-3">
-              💡 Note: When this order executes, your balance (for BUY) or portfolio holdings (for SELL) will be validated. Order will only execute if conditions are met.
-            </p>
-          </div>
-        )}
 
         {/* Message Display */}
         {message.text && (
