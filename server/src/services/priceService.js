@@ -7,6 +7,11 @@ class PriceService {
       BTC: new Decimal('0'),
       ETH: new Decimal('0'),
       SOL: new Decimal('0'),
+      XRP: new Decimal('0'),
+      ADA: new Decimal('0'),
+      DOGE: new Decimal('0'),
+      MATIC: new Decimal('0'),
+      LINK: new Decimal('0'),
     };
     this.ws = null;
     this.subscribers = [];
@@ -29,7 +34,7 @@ class PriceService {
   connect() {
     try {
       // Binance spot market streams - ticker with best bid/ask
-      const stream = 'btcusdt@ticker/ethusdt@ticker/solusdt@ticker';
+      const stream = 'btcusdt@ticker/ethusdt@ticker/solusdt@ticker/xrpusdt@ticker/adausdt@ticker/dogeusdt@ticker/maticusdt@ticker/linkusdt@ticker';
       const wsUrl = `wss://stream.binance.com:9443/stream?streams=${stream}`;
 
       this.ws = new WebSocket(wsUrl);
@@ -69,15 +74,21 @@ class PriceService {
         const price = new Decimal(message.data.c); // Close price
 
         // Map symbol to our trading symbols
-        if (symbol === 'BTCUSDT') {
-          this.prices.BTC = price;
-          this.notifySubscribers({ symbol: 'BTC', price: price.toString() });
-        } else if (symbol === 'ETHUSDT') {
-          this.prices.ETH = price;
-          this.notifySubscribers({ symbol: 'ETH', price: price.toString() });
-        } else if (symbol === 'SOLUSDT') {
-          this.prices.SOL = price;
-          this.notifySubscribers({ symbol: 'SOL', price: price.toString() });
+        const symbolMap = {
+          'BTCUSDT': 'BTC',
+          'ETHUSDT': 'ETH',
+          'SOLUSDT': 'SOL',
+          'XRPUSDT': 'XRP',
+          'ADAUSDT': 'ADA',
+          'DOGEUSDT': 'DOGE',
+          'MATICUSDT': 'MATIC',
+          'LINKUSDT': 'LINK',
+        };
+
+        const mappedSymbol = symbolMap[symbol];
+        if (mappedSymbol) {
+          this.prices[mappedSymbol] = price;
+          this.notifySubscribers({ symbol: mappedSymbol, price: price.toString() });
         }
       }
     } catch (error) {

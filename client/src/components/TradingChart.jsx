@@ -19,6 +19,11 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
     BTC: [],
     ETH: [],
     SOL: [],
+    XRP: [],
+    ADA: [],
+    DOGE: [],
+    MATIC: [],
+    LINK: [],
   });
   const [isConnected, setIsConnected] = useState(false);
   const [timezone, setTimezone] = useState('');

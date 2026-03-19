@@ -21,7 +21,7 @@ function App() {
   const [balance, setBalance] = useState(0);
   const [selectedSymbol, setSelectedSymbol] = useState('BTC');
   const [isConnected, setIsConnected] = useState(false);
-  const [prices, setPrices] = useState({ BTC: 0, ETH: 0, SOL: 0 });
+  const [prices, setPrices] = useState({ BTC: 0, ETH: 0, SOL: 0, XRP: 0, ADA: 0, DOGE: 0, MATIC: 0, LINK: 0 });
   const [isTradeModalOpen, setIsTradeModalOpen] = useState(false);
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
   const [ordersRefreshTrigger, setOrdersRefreshTrigger] = useState(0);

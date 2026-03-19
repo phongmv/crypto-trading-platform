@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { apiPost } from '../utils/apiHelper';
 import io from 'socket.io-client';
+import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from '../utils/cryptoIcons';
 
 /**
  * OrderForm Component
  * Allows users to set automatic buy/sell orders when price crosses a threshold.
+ * Supports all 8 cryptocurrencies: BTC, ETH, SOL, XRP, ADA, DOGE, MATIC, LINK
  */
 const OrderForm = ({ onOrderSuccess = null }) => {
   const [symbol, setSymbol] = useState('BTC');
@@ -14,6 +16,8 @@ const OrderForm = ({ onOrderSuccess = null }) => {
   const [quantity, setQuantity] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
+
+  const cryptoList = ['BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'DOGE', 'MATIC', 'LINK'];
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -103,21 +107,26 @@ const OrderForm = ({ onOrderSuccess = null }) => {
         {/* Symbol Selection */}
         <div>
           <label className="block text-sm font-medium text-gray-300 mb-2">
-            Cryptocurrency
+            Cryptocurrency (8 Available)
           </label>
-          <div className="flex gap-2">
-            {['BTC', 'ETH', 'SOL'].map((sym) => (
+          <div className="grid grid-cols-4 gap-2">
+            {cryptoList.map((sym) => (
               <button
                 key={sym}
                 type="button"
                 onClick={() => setSymbol(sym)}
-                className={`flex-1 px-4 py-2 rounded-lg font-semibold transition-all ${
+                className={`p-2 rounded-lg border-2 transition-all flex flex-col items-center gap-1 ${
                   symbol === sym
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-slate-700 text-gray-300 hover:bg-slate-600'
+                    ? `${getCryptoBgColor(sym)} border-${sym === 'BTC' ? 'orange' : sym === 'ETH' ? 'purple' : sym === 'SOL' ? 'green' : 'blue'}-500`
+                    : 'bg-slate-700 border-slate-600 hover:border-slate-500'
                 }`}
               >
-                {sym}
+                <div className={`w-5 h-5 flex items-center justify-center ${getCryptoColor(sym)}`}>
+                  {getCryptoIcon(sym, 16)}
+                </div>
+                <span className={`text-xs font-semibold ${symbol === sym ? getCryptoColor(sym) : 'text-gray-300'}`}>
+                  {sym}
+                </span>
               </button>
             ))}
           </div>

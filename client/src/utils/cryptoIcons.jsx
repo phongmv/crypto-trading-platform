@@ -92,6 +92,16 @@ export const getCryptoColor = (symbol) => {
       return 'text-purple-400'; // Ethereum purple
     case 'SOL':
       return 'text-green-400'; // Solana green
+    case 'XRP':
+      return 'text-blue-400'; // XRP blue
+    case 'ADA':
+      return 'text-cyan-400'; // Cardano cyan
+    case 'DOGE':
+      return 'text-yellow-400'; // Dogecoin yellow
+    case 'MATIC':
+      return 'text-pink-400'; // Polygon pink
+    case 'LINK':
+      return 'text-sky-400'; // Chainlink sky
     default:
       return 'text-blue-400';
   }
@@ -110,6 +120,16 @@ export const getCryptoBgColor = (symbol) => {
       return 'bg-purple-500/20'; // Ethereum
     case 'SOL':
       return 'bg-green-500/20'; // Solana
+    case 'XRP':
+      return 'bg-blue-500/20'; // XRP
+    case 'ADA':
+      return 'bg-cyan-500/20'; // Cardano
+    case 'DOGE':
+      return 'bg-yellow-500/20'; // Dogecoin
+    case 'MATIC':
+      return 'bg-pink-500/20'; // Polygon
+    case 'LINK':
+      return 'bg-sky-500/20'; // Chainlink
     default:
       return 'bg-blue-500/20';
   }
