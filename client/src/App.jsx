@@ -5,6 +5,7 @@ import OrderForm from './components/OrderForm';
 import PortfolioTable from './components/PortfolioTable';
 import OrdersList from './components/OrdersList';
 import NotificationCenter from './components/NotificationCenter';
+import MiniPriceChart from './components/MiniPriceChart';
 import LoginPage from './pages/LoginPage';
 import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from './utils/cryptoIcons';
 import io from 'socket.io-client';
@@ -295,7 +296,7 @@ function App() {
                       : 'bg-slate-700 border-slate-600 hover:border-slate-500'
                   }`}
                 >
-                  <div className="flex items-center gap-2 mb-1">
+                  <div className="flex items-center gap-2 mb-2">
                     <div className={`w-6 h-6 rounded-full ${getCryptoBgColor(symbol)} flex items-center justify-center flex-shrink-0`}>
                       <div className={`${getCryptoColor(symbol)} text-xs`}>
                         {getCryptoIcon(symbol, 14)}
@@ -303,8 +304,11 @@ function App() {
                     </div>
                     <span className="text-sm font-semibold text-gray-200">{symbol}</span>
                   </div>
-                  <div className={`text-lg font-bold ${getCryptoColor(symbol)}`}>
+                  <div className={`text-lg font-bold ${getCryptoColor(symbol)} mb-2`}>
                     ${parseFloat(price).toFixed(2)}
+                  </div>
+                  <div className={`${getCryptoColor(symbol)}`}>
+                    <MiniPriceChart symbol={symbol} currentPrice={parseFloat(price)} />
                   </div>
                 </button>
               ))}
