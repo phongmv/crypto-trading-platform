@@ -4,6 +4,7 @@ import TradeForm from './components/TradeForm';
 import OrderForm from './components/OrderForm';
 import PortfolioTable from './components/PortfolioTable';
 import OrdersList from './components/OrdersList';
+import NotificationCenter from './components/NotificationCenter';
 import LoginPage from './pages/LoginPage';
 import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from './utils/cryptoIcons';
 import io from 'socket.io-client';
@@ -176,6 +177,9 @@ function App() {
 
   return (
     <div className="min-h-screen bg-slate-900 text-gray-100">
+      {/* Notification Center */}
+      <NotificationCenter userId={userId} />
+
       {/* Header */}
       <header className="bg-slate-800 border-b border-slate-700 sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
