@@ -70,12 +70,27 @@ const PortfolioTable = ({ userId = 1 }) => {
       }
     });
 
+    // Listen for portfolio updates from auto-executed orders
+    socket.on('portfolio:updated', (portfolioData) => {
+      // If this portfolio update belongs to the current user, update the state
+      if (portfolioData.userId === userId) {
+        const updatedPortfolio = portfolioData.portfolio.map((holding) => ({
+          ...holding,
+          quantity: holding.quantity.toString(),
+          avgPrice: holding.avgPrice.toString(),
+        }));
+        setPortfolio(updatedPortfolio);
+        console.log('✅ Portfolio updated from auto-executed order:', portfolioData);
+      }
+    });
+
     return () => {
       socket.off('connect');
       socket.off('disconnect');
       socket.off('prices:current');
       socket.off('prices:update');
       socket.off('trade:executed');
+      socket.off('portfolio:updated');
     };
   }, [userId]);
 

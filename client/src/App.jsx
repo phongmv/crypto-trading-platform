@@ -92,6 +92,21 @@ function App() {
       }
     });
 
+    socket.on('portfolio:updated', (portfolioData) => {
+      // If this portfolio update is for the current user, update balance
+      if (portfolioData.userId === userId) {
+        setBalance(parseFloat(portfolioData.balance));
+        setOrdersRefreshTrigger((prev) => prev + 1);
+        console.log('✅ Portfolio updated from auto-executed order:', portfolioData);
+      }
+    });
+
+    socket.on('order:executed', (orderData) => {
+      // Refresh active orders list when an order is executed
+      setOrdersRefreshTrigger((prev) => prev + 1);
+      console.log('✅ Order executed:', orderData);
+    });
+
     socket.on('orders:updated', (payload) => {
       // Refresh active orders list
       setOrdersRefreshTrigger((prev) => prev + 1);
@@ -106,6 +121,8 @@ function App() {
       socket.off('prices:current');
       socket.off('prices:update');
       socket.off('trade:executed');
+      socket.off('portfolio:updated');
+      socket.off('order:executed');
       socket.off('orders:updated');
     };
   }, [userId]);

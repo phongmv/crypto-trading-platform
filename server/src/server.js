@@ -539,11 +539,41 @@ async function startServer() {
         if (executedOrders.length > 0) {
           console.log(`📊 ${executedOrders.length} order(s) executed for ${symbol}`);
 
-          // Notify clients so UI can refresh without reload
-          io.emit('orders:updated', {
-            symbol,
-            executedOrderIds: executedOrders.map((o) => o.id),
-          });
+          // For each executed order, emit updated portfolio and balance to its user
+          for (const order of executedOrders) {
+            try {
+              // Fetch updated portfolio for the user
+              const updatedPortfolio = await prisma.portfolio.findMany({
+                where: { userId: order.userId },
+              });
+
+              // Fetch updated balance for the user
+              const updatedUser = await prisma.user.findUnique({
+                where: { id: order.userId },
+              });
+
+              // Emit portfolio update to all connected clients (they can filter by userId)
+              io.emit('portfolio:updated', {
+                userId: order.userId,
+                symbol,
+                portfolio: updatedPortfolio,
+                balance: updatedUser.balance.toString(),
+                executedOrderId: order.id,
+              });
+
+              // Also emit order execution event for UI notifications
+              io.emit('order:executed', {
+                orderId: order.id,
+                symbol: order.symbol,
+                tradeType: order.tradeType,
+                quantity: order.quantity.toString(),
+                targetPrice: order.targetPrice ? order.targetPrice.toString() : null,
+                condition: order.condition,
+              });
+            } catch (error) {
+              console.error(`Error emitting portfolio update for order ${order.id}:`, error);
+            }
+          }
         }
       } catch (error) {
         console.error('Error checking and executing orders:', error);
