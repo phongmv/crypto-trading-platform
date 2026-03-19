@@ -150,11 +150,11 @@ class PortfolioHealthService {
       const holdingCount = portfolioData.holdingsCount;
 
       const system =
-        'You are a professional Crypto Risk Advisor. Analyze the user\'s portfolio percentages. ' +
-        'Provide a single, impactful sentence in Vietnamese about their risk level and one specific advice. ' +
+        'You are a professional Crypto Risk Advisor. Analyze the user\'s portfolio allocation percentages and the market trend. ' +
+        'Return ONE impactful sentence in English: first state the risk level, then give ONE specific action-oriented advice. ' +
         'Be concise, witty, and professional.';
 
-      const user = `Portfolio: ${topHoldings}\nMax Concentration: ${maxConcentration.toFixed(1)}%\nHoldings: ${holdingCount}\nMarket Trend: ${marketTrend}`;
+      const user = `Portfolio allocation: ${topHoldings}\nMax concentration: ${maxConcentration.toFixed(1)}%\nNumber of holdings: ${holdingCount}\nMarket trend: ${marketTrend}`;
 
       const text = await this.callGroqChat({ system, user });
 

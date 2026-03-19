@@ -81,24 +81,34 @@ function PortfolioHealthCard({ userId }) {
     const lowerText = text.toLowerCase();
 
     // High risk indicators
-    if (lowerText.includes('rủi ro cao') ||
-        lowerText.includes('nguy hiểm') ||
-        lowerText.includes('tập trung') ||
-        lowerText.includes('cảnh báo')) {
+    if (
+      lowerText.includes('high risk') ||
+      lowerText.includes('very risky') ||
+      lowerText.includes('danger') ||
+      lowerText.includes('overconcentrated') ||
+      lowerText.includes('too concentrated') ||
+      lowerText.includes('warning')
+    ) {
       return 'bg-red-900 border-red-700';
     }
 
     // Medium risk indicators
-    if (lowerText.includes('rủi ro vừa') ||
-        lowerText.includes('trung bình') ||
-        lowerText.includes('nên cân nhắc')) {
+    if (
+      lowerText.includes('medium risk') ||
+      lowerText.includes('moderate risk') ||
+      lowerText.includes('some risk') ||
+      lowerText.includes('consider')
+    ) {
       return 'bg-yellow-900 border-yellow-700';
     }
 
     // Low risk indicators
-    if (lowerText.includes('rủi ro thấp') ||
-        lowerText.includes('an toàn') ||
-        lowerText.includes('tốt')) {
+    if (
+      lowerText.includes('low risk') ||
+      lowerText.includes('safer') ||
+      lowerText.includes('well diversified') ||
+      lowerText.includes('balanced')
+    ) {
       return 'bg-green-900 border-green-700';
     }
 
@@ -113,22 +123,32 @@ function PortfolioHealthCard({ userId }) {
 
     const lowerText = text.toLowerCase();
 
-    if (lowerText.includes('rủi ro cao') ||
-        lowerText.includes('nguy hiểm') ||
-        lowerText.includes('tập trung') ||
-        lowerText.includes('cảnh báo')) {
+    if (
+      lowerText.includes('high risk') ||
+      lowerText.includes('very risky') ||
+      lowerText.includes('danger') ||
+      lowerText.includes('overconcentrated') ||
+      lowerText.includes('too concentrated') ||
+      lowerText.includes('warning')
+    ) {
       return 'text-red-200';
     }
 
-    if (lowerText.includes('rủi ro vừa') ||
-        lowerText.includes('trung bình') ||
-        lowerText.includes('nên cân nhắc')) {
+    if (
+      lowerText.includes('medium risk') ||
+      lowerText.includes('moderate risk') ||
+      lowerText.includes('some risk') ||
+      lowerText.includes('consider')
+    ) {
       return 'text-yellow-200';
     }
 
-    if (lowerText.includes('rủi ro thấp') ||
-        lowerText.includes('an toàn') ||
-        lowerText.includes('tốt')) {
+    if (
+      lowerText.includes('low risk') ||
+      lowerText.includes('safer') ||
+      lowerText.includes('well diversified') ||
+      lowerText.includes('balanced')
+    ) {
       return 'text-green-200';
     }
 
@@ -140,9 +160,9 @@ function PortfolioHealthCard({ userId }) {
       {/* Header */}
       <div className="flex justify-between items-center mb-4">
         <div>
-          <h3 className="text-lg font-bold text-white">💚 Sức khỏe danh mục</h3>
+          <h3 className="text-lg font-bold text-white">💚 Portfolio Health</h3>
           <p className="text-xs text-gray-400 mt-1">
-            Phân tích rủi ro portfolio với AI
+            AI-powered portfolio risk check
           </p>
         </div>
         <button
@@ -153,11 +173,11 @@ function PortfolioHealthCard({ userId }) {
           {loading ? (
             <>
               <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-              Đang phân tích...
+              Analyzing...
             </>
           ) : (
             <>
-              🔍 Kiểm tra ngay
+              🔍 Check now
             </>
           )}
         </button>
@@ -167,17 +187,17 @@ function PortfolioHealthCard({ userId }) {
       {error && (
         <div className="mt-4 p-4 bg-red-900 border border-red-700 rounded-lg">
           <p className="text-red-200 text-sm whitespace-pre-wrap leading-relaxed">
-            ❌ Lỗi: {error}
+            ❌ Error: {error}
           </p>
           {error.includes('API Configuration') && (
             <div className="mt-3 pt-3 border-t border-red-700">
-              <p className="text-red-100 text-xs font-semibold mb-2">💡 Cách khắc phục:</p>
+              <p className="text-red-100 text-xs font-semibold mb-2">💡 How to fix:</p>
               <ol className="text-red-200 text-xs space-y-1 list-decimal list-inside">
-                <li>Truy cập: <span className="font-mono text-blue-300">https://console.groq.com/keys</span></li>
-                <li>Tạo API Key mới</li>
-                <li>Sao chép API Key</li>
-                <li>Cập nhật <span className="font-mono">GROQ_API_KEY</span> trong <span className="font-mono">server/.env</span></li>
-                <li>Khởi động lại server</li>
+                <li>Visit: <span className="font-mono text-blue-300">https://console.groq.com/keys</span></li>
+                <li>Create a new API key</li>
+                <li>Copy the API key</li>
+                <li>Set <span className="font-mono">GROQ_API_KEY</span> in <span className="font-mono">server/.env</span></li>
+                <li>Restart the backend server</li>
               </ol>
             </div>
           )}
@@ -190,13 +210,13 @@ function PortfolioHealthCard({ userId }) {
           {/* Portfolio Summary */}
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div className="bg-slate-700 rounded p-3">
-              <p className="text-gray-400 text-xs">Giá trị danh mục</p>
+              <p className="text-gray-400 text-xs">Portfolio value</p>
               <p className="text-white font-bold text-lg">
                 ${parseFloat(health.totalValue).toLocaleString('en-US', { maximumFractionDigits: 2 })}
               </p>
             </div>
             <div className="bg-slate-700 rounded p-3">
-              <p className="text-gray-400 text-xs">Xu hướng thị trường</p>
+              <p className="text-gray-400 text-xs">Market trend</p>
               <p className={`font-bold text-lg ${health.marketTrend === 'Bullish' ? 'text-green-400' : 'text-red-400'}`}>
                 {health.marketTrend === 'Bullish' ? '📈 Bullish' : '📉 Bearish'}
               </p>
@@ -205,7 +225,7 @@ function PortfolioHealthCard({ userId }) {
 
           {/* Allocation Breakdown */}
           <div className="space-y-2">
-            <p className="text-gray-400 text-xs font-semibold">Phân bổ tài sản:</p>
+            <p className="text-gray-400 text-xs font-semibold">Asset allocation:</p>
             <div className="space-y-2">
               {Object.entries(health.portfolioAllocation)
                 .sort((a, b) => b[1] - a[1])
@@ -246,13 +266,13 @@ function PortfolioHealthCard({ userId }) {
           {health.aiAnalysis && (
             <div className="grid grid-cols-2 gap-3 text-sm mt-4">
               <div className="bg-slate-700 rounded p-3">
-                <p className="text-gray-400 text-xs">Tập trung cao nhất</p>
+                <p className="text-gray-400 text-xs">Max concentration</p>
                 <p className="text-white font-bold text-lg">
                   {health.aiAnalysis.maxConcentration.toFixed(1)}%
                 </p>
               </div>
               <div className="bg-slate-700 rounded p-3">
-                <p className="text-gray-400 text-xs">Loại tài sản</p>
+                <p className="text-gray-400 text-xs">Number of assets</p>
                 <p className="text-white font-bold text-lg">
                   {health.aiAnalysis.holdingCount}
                 </p>
@@ -262,7 +282,7 @@ function PortfolioHealthCard({ userId }) {
 
           {/* Cache Info */}
           <p className="text-xs text-gray-500 mt-3">
-            ⏱️ Dữ liệu được lưu cache 5 phút
+            ⏱️ Cached for 5 minutes
           </p>
         </div>
       )}
@@ -271,11 +291,11 @@ function PortfolioHealthCard({ userId }) {
       {!health && !loading && !error && (
         <div className="text-center py-8">
           <p className="text-gray-400 text-sm mb-4">
-            Nhấn "Kiểm tra ngay" để phân tích danh mục của bạn
+            Click "Check now" to analyze your portfolio
           </p>
           <div className="inline-flex items-center gap-2 text-xs text-gray-500">
             <span>💡</span>
-            Nhận khuyến nghị rủi ro từ AI
+            Get a quick AI risk summary
           </div>
         </div>
       )}

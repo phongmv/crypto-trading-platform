@@ -201,7 +201,7 @@ app.get(
  * Get portfolio health check with AI risk assessment
  * - Analyzes portfolio allocation
  * - Provides market trend assessment
- * - AI-powered risk advisory in Vietnamese
+ * - AI-powered risk advisory
  * - Results cached for 5 minutes
  */
 app.get(
@@ -265,6 +265,9 @@ app.post(
       new Decimal(price)
     );
 
+    // Invalidate cached portfolio health for this user (data changed)
+    portfolioHealthService.clearCache(parsedUserId);
+
     // Fetch updated portfolio for the user
     const updatedPortfolio = await prisma.portfolio.findMany({
       where: { userId: parsedUserId },
@@ -289,13 +292,17 @@ app.post(
   validateMarketOrder,
   asyncHandler(async (req, res) => {
     const { userId, symbol, type, amount } = req.body;
+    const parsedUserId = parseInt(userId);
 
     const result = await tradeService.executeMarketOrder(
-      parseInt(userId),
+      parsedUserId,
       symbol,
       type,
       new Decimal(amount)
     );
+
+    // Invalidate cached portfolio health for this user (portfolio/balance changes)
+    portfolioHealthService.clearCache(parsedUserId);
 
     // Broadcast order execution to all connected clients
     io.emit('order:executed', {
@@ -587,6 +594,9 @@ async function startServer() {
           // For each executed order, emit updated portfolio and balance to its user
           for (const order of executedOrders) {
             try {
+              // Invalidate cached portfolio health for this user (auto-executed order changes holdings/balance)
+              portfolioHealthService.clearCache(order.userId);
+
               // Fetch updated portfolio for the user
               const updatedPortfolio = await prisma.portfolio.findMany({
                 where: { userId: order.userId },
