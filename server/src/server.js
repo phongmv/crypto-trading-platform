@@ -6,6 +6,7 @@ import priceService from './services/priceService.js';
 import tradeService from './services/tradeService.js';
 import OrderService from './services/orderService.js';
 import authService from './services/authService.js';
+import portfolioHealthService from './services/portfolioHealthService.js';
 import HealthCheck from './utils/healthCheck.js';
 import Decimal from 'decimal.js';
 import dotenv from 'dotenv';
@@ -192,6 +193,50 @@ app.get(
       limit
     );
     res.json({ success: true, data: transactions });
+  })
+);
+
+/**
+ * GET /api/portfolio/:userId/health
+ * Get portfolio health check with AI risk assessment
+ * - Analyzes portfolio allocation
+ * - Provides market trend assessment
+ * - AI-powered risk advisory in Vietnamese
+ * - Results cached for 5 minutes
+ */
+app.get(
+  '/api/portfolio/:userId/health',
+  validateUserIdParam,
+  asyncHandler(async (req, res) => {
+    const { userId } = req.params;
+    const parsedUserId = parseInt(userId);
+
+    try {
+      // Get current prices from price service
+      const currentPrices = priceService.getAllPrices();
+
+      // Get portfolio health analysis
+      const health = await portfolioHealthService.getPortfolioHealth(parsedUserId, currentPrices);
+
+      res.json({
+        success: true,
+        data: health
+      });
+    } catch (error) {
+      console.error('Error getting portfolio health:', error);
+
+      const isGroqKeyError = error.message.includes('GROQ_API_KEY_MISSING');
+      const statusCode = isGroqKeyError ? 401 : 500;
+      const userMessage = isGroqKeyError
+        ? 'API configuration error: Please ensure GROQ_API_KEY is set in server/.env file'
+        : error.message || 'Failed to analyze portfolio health';
+
+      res.status(statusCode).json({
+        success: false,
+        error: userMessage,
+        hint: isGroqKeyError ? 'Get your API key from: https://console.groq.com/keys' : undefined
+      });
+    }
   })
 );
 

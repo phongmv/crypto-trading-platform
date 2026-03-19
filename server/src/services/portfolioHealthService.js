@@ -1,0 +1,269 @@
+import { PrismaClient } from '@prisma/client';
+import Decimal from 'decimal.js';
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+const prisma = new PrismaClient();
+
+class PortfolioHealthService {
+  constructor() {
+    // Groq API key
+    this.groqApiKey = process.env.GROQ_API_KEY;
+    if (!this.groqApiKey) {
+      console.warn('⚠️  GROQ_API_KEY not set in server/.env file');
+    }
+
+    // Default Groq model (can override via env)
+    this.groqModel = process.env.GROQ_MODEL || 'llama-3.1-8b-instant';
+
+    this.healthCache = new Map(); // In-memory cache for 5 minutes
+    this.CACHE_TTL = 5 * 60 * 1000; // 5 minutes in milliseconds
+  }
+
+  /**
+   * Get the portfolio health check with AI analysis
+   * Input: userId, current prices
+   * Output: portfolio allocation percentages + AI risk assessment
+   */
+  async getPortfolioHealth(userId, currentPrices) {
+    // Check cache first
+    const cached = this.getFromCache(userId);
+    if (cached) {
+      console.log('📦 Portfolio health loaded from cache for user:', userId);
+      return cached;
+    }
+
+    try {
+      // Step 1: Fetch user portfolio
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        include: { Portfolio: true },
+      });
+
+      if (!user) {
+        throw new Error('User not found');
+      }
+
+      // Step 2: Calculate portfolio allocation
+      const portfolioData = this.calculatePortfolioAllocation(user.Portfolio, currentPrices);
+
+      // Step 3: Determine market trend (simplified - you can enhance this)
+      const marketTrend = this.determineMarketTrend(currentPrices);
+
+      // Step 4: Call Groq AI for risk assessment
+      const aiAnalysis = await this.getAIRiskAssessment(portfolioData, marketTrend);
+
+      // Step 5: Prepare response
+      const result = {
+        userId,
+        portfolioAllocation: portfolioData.allocation,
+        totalValue: portfolioData.totalValue,
+        marketTrend,
+        aiAnalysis,
+        timestamp: new Date().toISOString(),
+      };
+
+      // Cache the result
+      this.saveToCache(userId, result);
+
+      return result;
+    } catch (error) {
+      console.error('Error in getPortfolioHealth:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Calculate portfolio allocation percentages
+   * Returns allocation map and total portfolio value
+   */
+  calculatePortfolioAllocation(holdings, currentPrices) {
+    const allocation = {};
+    let totalValue = new Decimal('0');
+
+    // Calculate total portfolio value in USDT
+    holdings.forEach((holding) => {
+      const quantity = new Decimal(holding.quantity.toString());
+      const price = new Decimal(currentPrices[holding.symbol] || '0');
+      const holdingValue = quantity.times(price);
+      totalValue = totalValue.plus(holdingValue);
+
+      allocation[holding.symbol] = {
+        quantity: quantity.toString(),
+        currentPrice: price.toString(),
+        value: holdingValue.toString(),
+      };
+    });
+
+    // Calculate percentages
+    const percentages = {};
+    Object.entries(allocation).forEach(([symbol, data]) => {
+      if (totalValue.gt(0)) {
+        const percentage = new Decimal(data.value).div(totalValue).times(100);
+        percentages[symbol] = parseFloat(percentage.toFixed(2));
+      } else {
+        percentages[symbol] = 0;
+      }
+    });
+
+    return {
+      allocation: percentages,
+      totalValue: totalValue.toString(),
+      holdingsCount: holdings.length,
+    };
+  }
+
+  /**
+   * Determine market trend based on current prices
+   * Simplified: compares with a baseline (can be enhanced with historical data)
+   */
+  determineMarketTrend(currentPrices) {
+    // This is a simplified version
+    // In production, you'd compare with historical prices
+    const avgPrice = Object.values(currentPrices).reduce((a, b) => a + b, 0) / Object.keys(currentPrices).length;
+
+    // If prices are above a threshold, consider it bullish
+    const bullishCount = Object.values(currentPrices).filter(p => p > avgPrice).length;
+
+    if (bullishCount > Object.keys(currentPrices).length / 2) {
+      return 'Bullish';
+    } else {
+      return 'Bearish';
+    }
+  }
+
+  /**
+   * Get AI risk assessment from Groq
+   * Sends preprocessed portfolio data to avoid token waste
+   */
+  async getAIRiskAssessment(portfolioData, marketTrend) {
+    try {
+      // Prepare concise data for AI
+      const topHoldings = Object.entries(portfolioData.allocation)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5)
+        .map(([symbol, percentage]) => `${symbol}: ${percentage}%`)
+        .join(', ');
+
+      const maxConcentration = Math.max(...Object.values(portfolioData.allocation));
+      const holdingCount = portfolioData.holdingsCount;
+
+      const system =
+        'You are a professional Crypto Risk Advisor. Analyze the user\'s portfolio percentages. ' +
+        'Provide a single, impactful sentence in Vietnamese about their risk level and one specific advice. ' +
+        'Be concise, witty, and professional.';
+
+      const user = `Portfolio: ${topHoldings}\nMax Concentration: ${maxConcentration.toFixed(1)}%\nHoldings: ${holdingCount}\nMarket Trend: ${marketTrend}`;
+
+      const text = await this.callGroqChat({ system, user });
+
+      return {
+        text,
+        maxConcentration: parseFloat(maxConcentration.toFixed(2)),
+        holdingCount,
+      };
+    } catch (error) {
+      console.error('Error calling Groq API:', error);
+
+      if (!this.groqApiKey) {
+        throw new Error('GROQ_API_KEY_MISSING: Please set GROQ_API_KEY in server/.env');
+      }
+
+      throw new Error(`Failed to get AI assessment: ${error.message}`);
+    }
+  }
+
+  /**
+   * Call Groq Chat Completions API.
+   * Docs: https://console.groq.com/docs
+   */
+  async callGroqChat({ system, user }) {
+    if (!this.groqApiKey) {
+      throw new Error('GROQ_API_KEY_MISSING');
+    }
+
+    const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.groqApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: this.groqModel,
+        temperature: 0.6,
+        max_tokens: 80,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+      }),
+    });
+
+    if (!resp.ok) {
+      const bodyText = await resp.text().catch(() => '');
+      throw new Error(`Groq API error ${resp.status}: ${bodyText}`);
+    }
+
+    const data = await resp.json();
+    const content = data?.choices?.[0]?.message?.content;
+    if (!content) {
+      throw new Error('Groq API returned an empty response');
+    }
+
+    return String(content).trim();
+  }
+
+  /**
+   * Cache management - Save to cache
+   */
+  saveToCache(userId, data) {
+    this.healthCache.set(userId, {
+      data,
+      timestamp: Date.now(),
+    });
+
+    // Set timeout to clear cache after TTL
+    setTimeout(() => {
+      this.healthCache.delete(userId);
+      console.log('🗑️  Cache expired for user:', userId);
+    }, this.CACHE_TTL);
+  }
+
+  /**
+   * Cache management - Get from cache
+   */
+  getFromCache(userId) {
+    const cached = this.healthCache.get(userId);
+
+    if (!cached) return null;
+
+    const now = Date.now();
+    const age = now - cached.timestamp;
+
+    if (age > this.CACHE_TTL) {
+      this.healthCache.delete(userId);
+      return null;
+    }
+
+    return cached.data;
+  }
+
+  /**
+   * Clear cache for a specific user (useful when portfolio changes)
+   */
+  clearCache(userId) {
+    this.healthCache.delete(userId);
+    console.log('🧹 Cache cleared for user:', userId);
+  }
+
+  /**
+   * Invalidate cache for all users (on major system changes)
+   */
+  clearAllCache() {
+    this.healthCache.clear();
+    console.log('🧹 All cache cleared');
+  }
+}
+
+export default new PortfolioHealthService();
