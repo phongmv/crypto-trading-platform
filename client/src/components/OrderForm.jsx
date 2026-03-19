@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { apiPost } from '../utils/apiHelper';
+import io from 'socket.io-client';
 
 /**
  * OrderForm Component
@@ -57,6 +58,26 @@ const OrderForm = ({ onOrderSuccess = null }) => {
           type: 'success',
           text: `Order set successfully! Will ${type.toLowerCase()} ${quantity} ${symbol} when price is ${condition.toLowerCase()} $${targetPrice}`,
         });
+
+        // Emit notification event for the newly created order
+        try {
+          const socket = io('/', {
+            transports: ['websocket', 'polling'],
+            upgrade: true,
+          });
+
+          socket.emit('order:created:notify', {
+            symbol,
+            tradeType: type,
+            quantity: parseFloat(quantity),
+            targetPrice: parseFloat(targetPrice),
+            condition,
+            timestamp: new Date().toLocaleTimeString(),
+          });
+        } catch (socketError) {
+          console.error('Error emitting order notification:', socketError);
+        }
+
         setTargetPrice('');
         setQuantity('');
         if (onOrderSuccess) onOrderSuccess(data.data);
