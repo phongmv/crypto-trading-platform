@@ -17,8 +17,52 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
   const [socketRef, setSocketRef] = useState(null);
+  const [userBalance, setUserBalance] = useState(0);
+  const [portfolioHoldings, setPortfolioHoldings] = useState({});
+  const [validationError, setValidationError] = useState('');
 
   const cryptoList = ['BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'DOGE', 'MATIC', 'LINK'];
+
+  // Fetch user balance and portfolio
+  useEffect(() => {
+    const fetchUserData = async () => {
+      try {
+        const token = localStorage.getItem('token');
+
+        // Fetch balance
+        const balanceRes = await fetch(`/api/balance/${userId}`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (balanceRes.ok) {
+          const balanceData = await balanceRes.json();
+          setUserBalance(parseFloat(balanceData.balance));
+        }
+
+        // Fetch portfolio
+        const portfolioRes = await fetch(`/api/portfolio/${userId}`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (portfolioRes.ok) {
+          const portfolioData = await portfolioRes.json();
+          const holdings = {};
+          if (portfolioData.data) {
+            portfolioData.data.forEach(item => {
+              holdings[item.symbol] = parseFloat(item.quantity);
+            });
+          }
+          setPortfolioHoldings(holdings);
+        }
+      } catch (error) {
+        console.error('Error fetching user data:', error);
+      }
+    };
+
+    fetchUserData();
+
+    // Refresh every 5 seconds to keep data in sync
+    const interval = setInterval(fetchUserData, 5000);
+    return () => clearInterval(interval);
+  }, [userId]);
 
   // Connect to Socket.io for real-time prices
   useEffect(() => {
@@ -39,15 +83,34 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
     };
   }, [symbol]);
 
-  // Calculate estimated total
+  // Calculate estimated total and validate
   useEffect(() => {
-    if (amount && currentPrice) {
-      const total = parseFloat(amount) * currentPrice;
-      setEstimatedTotal(total);
-    } else {
+    setValidationError('');
+
+    if (!amount || parseFloat(amount) <= 0) {
       setEstimatedTotal(0);
+      return;
     }
-  }, [amount, currentPrice]);
+
+    const parsedAmount = parseFloat(amount);
+    const total = parsedAmount * currentPrice;
+    setEstimatedTotal(total);
+
+    // Validation for BUY
+    if (type === 'BUY') {
+      if (total > userBalance) {
+        setValidationError(`Insufficient balance. Need: $${total.toFixed(2)}, Available: $${userBalance.toFixed(2)}`);
+      }
+    }
+
+    // Validation for SELL
+    if (type === 'SELL') {
+      const holding = portfolioHoldings[symbol] || 0;
+      if (parsedAmount > holding) {
+        setValidationError(`Insufficient ${symbol}. You have: ${holding.toFixed(8)}, Need: ${parsedAmount.toFixed(8)}`);
+      }
+    }
+  }, [amount, currentPrice, type, userBalance, portfolioHoldings, symbol]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -55,6 +118,12 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
 
     if (!amount || parseFloat(amount) <= 0) {
       setMessage({ type: 'error', text: 'Please enter a valid amount' });
+      return;
+    }
+
+    // Check validation error
+    if (validationError) {
+      setMessage({ type: 'error', text: validationError });
       return;
     }
 
@@ -182,11 +251,18 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
           </div>
         </div>
 
-        {/* Amount Input */}
+        {/* Amount Input with Balance/Portfolio Info */}
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-2">
-            Amount ({symbol})
-          </label>
+          <div className="flex justify-between items-center mb-2">
+            <label className="block text-sm font-medium text-gray-300">
+              Amount ({symbol})
+            </label>
+            <span className="text-xs text-gray-400">
+              {type === 'BUY'
+                ? `Balance: $${userBalance.toFixed(2)}`
+                : `Available: ${(portfolioHoldings[symbol] || 0).toFixed(8)} ${symbol}`}
+            </span>
+          </div>
           <input
             type="number"
             step="0.0001"
@@ -194,7 +270,9 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             placeholder="0.0"
-            className="w-full px-4 py-2 bg-slate-700 text-white placeholder-gray-500 border border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            className={`w-full px-4 py-2 bg-slate-700 text-white placeholder-gray-500 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
+              validationError ? 'border-red-500' : 'border-slate-600'
+            }`}
           />
         </div>
 
@@ -207,6 +285,13 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
             </span>
           </div>
         </div>
+
+        {/* Validation Error Display */}
+        {validationError && (
+          <div className="p-3 rounded-lg text-sm font-medium bg-red-500/20 text-red-300 border border-red-500/30">
+            ⚠️ {validationError}
+          </div>
+        )}
 
         {/* Message Display */}
         {message.text && (
@@ -224,7 +309,7 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
         {/* Submit Button */}
         <button
           type="submit"
-          disabled={loading || !amount}
+          disabled={loading || !amount || !!validationError}
           className={`w-full py-3 rounded-lg font-bold text-white transition-all ${
             type === 'BUY'
               ? 'bg-emerald-500 hover:bg-emerald-600 disabled:bg-gray-600'

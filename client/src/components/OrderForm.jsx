@@ -236,6 +236,9 @@ const OrderForm = ({ onOrderSuccess = null }) => {
             <p className="text-white font-semibold mt-2">
               {type} {quantity} {symbol} when price is {condition} ${targetPrice}
             </p>
+            <p className="text-xs text-gray-500 mt-3">
+              💡 Note: When this order executes, your balance (for BUY) or portfolio holdings (for SELL) will be validated. Order will only execute if conditions are met.
+            </p>
           </div>
         )}
 
