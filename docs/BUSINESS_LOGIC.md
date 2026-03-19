@@ -167,7 +167,7 @@ Lần 3: Sell 0.5 BTC at $50,200
 - Quantity > 0
 - Price > 0
 - Balance >= total cost
-- Symbol trong danh sách hỗ trợ (BTC, ETH, SOL)
+- Symbol trong danh sách hỗ trợ (BTC, ETH, SOL, XRP, ADA, DOGE, MATIC, LINK)
 
 **Business Rule:**
 - BUY orders execute ngay tức thì (market price)

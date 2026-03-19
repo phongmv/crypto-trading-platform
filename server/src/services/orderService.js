@@ -12,7 +12,7 @@ class OrderService {
   /**
    * Create a new order
    * @param {number} userId - User ID
-   * @param {string} symbol - Crypto symbol (BTC, ETH, SOL)
+   * @param {string} symbol - Crypto symbol (BTC, ETH, SOL, XRP, ADA, DOGE, MATIC, LINK)
    * @param {string} tradeType - BUY or SELL
    * @param {string} condition - Condition for triggering the order (ABOVE, BELOW)
    * @param {number} targetPrice - Price at which to execute the order

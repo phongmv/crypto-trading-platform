@@ -73,7 +73,7 @@ model Portfolio {
 **Trường Chi Tiết:**
 - `id` - Primary Key
 - `userId` - Foreign Key tới User
-- `symbol` - Cryptocurrency (BTC, ETH, SOL)
+- `symbol` - Cryptocurrency (BTC, ETH, SOL, XRP, ADA, DOGE, MATIC, LINK)
 - `quantity` - Số lượng nắm giữ (Decimal)
 - `avgPrice` - Giá trung bình khi mua (Decimal)
 - `createdAt` - Timestamp mua lần đầu
@@ -130,7 +130,7 @@ enum TransactionStatus {
 **Trường Chi Tiết:**
 - `id` - Primary Key
 - `userId` - Foreign Key tới User
-- `symbol` - Cryptocurrency (BTC, ETH, SOL)
+- `symbol` - Cryptocurrency (BTC, ETH, SOL, XRP, ADA, DOGE, MATIC, LINK)
 - `type` - BUY hoặc SELL
 - `orderType` - MARKET hoặc LIMIT
 - `price` - Giá giao dịch (Decimal)

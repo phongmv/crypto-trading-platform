@@ -50,9 +50,90 @@ export const CryptoSOLIcon = ({ size = 24, className = '' }) => (
   </svg>
 );
 
+export const CryptoXRPIcon = ({ size = 24, className = '' }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    width={size}
+    height={size}
+    className={className}
+    fill="currentColor"
+  >
+    <circle cx="12" cy="12" r="11" fill="currentColor" opacity="0.1" stroke="currentColor" strokeWidth="0.5" />
+    <text x="12" y="15" textAnchor="middle" fontSize="12" fontWeight="bold" fill="currentColor">
+      XRP
+    </text>
+  </svg>
+);
+
+export const CryptoADAIcon = ({ size = 24, className = '' }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    width={size}
+    height={size}
+    className={className}
+    fill="currentColor"
+  >
+    <circle cx="12" cy="12" r="11" fill="currentColor" opacity="0.1" stroke="currentColor" strokeWidth="0.5" />
+    <polygon points="12,6 18,18 6,18" fill="currentColor" />
+  </svg>
+);
+
+export const CryptoDOGEIcon = ({ size = 24, className = '' }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    width={size}
+    height={size}
+    className={className}
+    fill="currentColor"
+  >
+    <circle cx="12" cy="12" r="11" fill="currentColor" opacity="0.1" stroke="currentColor" strokeWidth="0.5" />
+    <circle cx="10" cy="10" r="1.5" fill="currentColor" />
+    <circle cx="14" cy="10" r="1.5" fill="currentColor" />
+    <path d="M9 14 Q 12 16 15 14" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+  </svg>
+);
+
+export const CryptoMATICIcon = ({ size = 24, className = '' }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    width={size}
+    height={size}
+    className={className}
+    fill="currentColor"
+  >
+    <circle cx="12" cy="12" r="11" fill="currentColor" opacity="0.1" stroke="currentColor" strokeWidth="0.5" />
+    <path d="M12 6 L18 10 L18 14 L12 18 L6 14 L6 10 Z" fill="none" stroke="currentColor" strokeWidth="1.2" />
+    <circle cx="12" cy="12" r="2" fill="currentColor" />
+  </svg>
+);
+
+export const CryptoLINKIcon = ({ size = 24, className = '' }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    width={size}
+    height={size}
+    className={className}
+    fill="currentColor"
+  >
+    <circle cx="12" cy="12" r="11" fill="currentColor" opacity="0.1" stroke="currentColor" strokeWidth="0.5" />
+    <g transform="translate(12, 12)">
+      <circle cx="-4" cy="0" r="2" fill="currentColor" />
+      <circle cx="4" cy="0" r="2" fill="currentColor" />
+      <line x1="-2" y1="0" x2="2" y2="0" stroke="currentColor" strokeWidth="1.5" />
+      <line x1="-2" y1="0" x2="0" y2="3" stroke="currentColor" strokeWidth="1.5" />
+      <line x1="2" y1="0" x2="0" y2="3" stroke="currentColor" strokeWidth="1.5" />
+    </g>
+  </svg>
+);
+
 /**
  * Get crypto icon component by symbol
- * @param {string} symbol - Cryptocurrency symbol (BTC, ETH, SOL)
+ * @param {string} symbol - Cryptocurrency symbol (BTC, ETH, SOL, XRP, ADA, DOGE, MATIC, LINK)
  * @param {number} size - Icon size in pixels
  * @param {string} className - Additional CSS classes
  * @returns {JSX.Element} Icon component
@@ -67,6 +148,16 @@ export const getCryptoIcon = (symbol, size = 24, className = '') => {
       return <CryptoETHIcon {...iconProps} />;
     case 'SOL':
       return <CryptoSOLIcon {...iconProps} />;
+    case 'XRP':
+      return <CryptoXRPIcon {...iconProps} />;
+    case 'ADA':
+      return <CryptoADAIcon {...iconProps} />;
+    case 'DOGE':
+      return <CryptoDOGEIcon {...iconProps} />;
+    case 'MATIC':
+      return <CryptoMATICIcon {...iconProps} />;
+    case 'LINK':
+      return <CryptoLINKIcon {...iconProps} />;
     default:
       // Fallback: return a generic circle with first letter
       return (

@@ -125,6 +125,11 @@ class PriceService {
       BTC: this.prices.BTC.toString(),
       ETH: this.prices.ETH.toString(),
       SOL: this.prices.SOL.toString(),
+      XRP: this.prices.XRP.toString(),
+      ADA: this.prices.ADA.toString(),
+      DOGE: this.prices.DOGE.toString(),
+      MATIC: this.prices.MATIC.toString(),
+      LINK: this.prices.LINK.toString(),
     };
   }
 

@@ -5,6 +5,11 @@ export const TRADING_SYMBOLS = {
   BTC: 'Bitcoin',
   ETH: 'Ethereum',
   SOL: 'Solana',
+  XRP: 'XRP',
+  ADA: 'Cardano',
+  DOGE: 'Dogecoin',
+  MATIC: 'Polygon',
+  LINK: 'Chainlink',
 };
 
 /**

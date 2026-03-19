@@ -50,10 +50,10 @@ export const validateMarketOrder = (req, res, next) => {
     });
   }
 
-  if (!['BTC', 'ETH', 'SOL'].includes(symbol)) {
+  if (!['BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'DOGE', 'MATIC', 'LINK'].includes(symbol)) {
     return res.status(400).json({
       success: false,
-      error: 'Invalid symbol. Must be BTC, ETH, or SOL',
+      error: 'Invalid symbol. Must be BTC, ETH, SOL, XRP, ADA, DOGE, MATIC, or LINK',
     });
   }
 
@@ -87,10 +87,10 @@ export const validateLimitOrder = (req, res, next) => {
     });
   }
 
-  if (!['BTC', 'ETH', 'SOL'].includes(symbol)) {
+  if (!['BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'DOGE', 'MATIC', 'LINK'].includes(symbol)) {
     return res.status(400).json({
       success: false,
-      error: 'Invalid symbol. Must be BTC, ETH, or SOL',
+      error: 'Invalid symbol. Must be BTC, ETH, SOL, XRP, ADA, DOGE, MATIC, or LINK',
     });
   }
 
@@ -131,10 +131,10 @@ export const validateTrade = (req, res, next) => {
     });
   }
 
-  if (!['BTC', 'ETH', 'SOL'].includes(symbol)) {
+  if (!['BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'DOGE', 'MATIC', 'LINK'].includes(symbol)) {
     return res.status(400).json({
       success: false,
-      error: 'Invalid symbol. Must be BTC, ETH, or SOL',
+      error: 'Invalid symbol. Must be BTC, ETH, SOL, XRP, ADA, DOGE, MATIC, or LINK',
     });
   }
 

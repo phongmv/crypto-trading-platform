@@ -171,7 +171,7 @@ const newCandle = {
 
 **Tính năng:**
 - Chọn loại giao dịch (BUY/SELL)
-- Chọn cryptocurrency (BTC, ETH, SOL)
+- Chọn cryptocurrency (BTC, ETH, SOL, XRP, ADA, DOGE, MATIC, LINK)
 - Nhập số lượng
 - Hiển thị giá hiện tại
 - Tính toán tổng tiền
@@ -214,7 +214,7 @@ Body: {
 **Mục đích:** Hiển thị danh sách cryptocurrency được nắm giữ
 
 **Tính năng:**
-- Danh sách holdings (BTC, ETH, SOL)
+- Danh sách holdings (BTC, ETH, SOL, XRP, ADA, DOGE, MATIC, LINK)
 - Cập nhật giá theo thời gian thực
 - Tính toán giá trị hiện tại
 - Tính toán gain/loss

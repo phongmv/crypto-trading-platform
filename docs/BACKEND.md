@@ -131,7 +131,7 @@ server/
 
 **Tính Năng:**
 - Kết nối tới Binance WebSocket
-- Cập nhật giá cho BTC, ETH, SOL
+- Cập nhật giá cho BTC, ETH, SOL, XRP, ADA, DOGE, MATIC, LINK
 - Broadcast price updates tới Socket.io clients
 - Cache giá hiện tại
 

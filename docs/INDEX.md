@@ -229,7 +229,7 @@ Welcome to CryptoTrade Platform documentation! Đây là bộ tài liệu chi ti
 - Real-time updates
 
 ### ✅ Real-Time
-- Live prices from Binance (BTC, ETH, SOL)
+- Live prices from Binance (BTC, ETH, SOL, XRP, ADA, DOGE, MATIC, LINK)
 - Socket.io broadcasting
 - Sub-second latency
 - WiFi reconnect handling

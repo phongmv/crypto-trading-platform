@@ -33,32 +33,32 @@ Your application has 3 main tables:
 │ updatedAt          - Last update        │
 └─────────────────────────────────────────┘
 
-┌─────────────────────────────────────────┐
-│           PORTFOLIO TABLE               │
-├─────────────────────────────────────────┤
-│ id (INT)           - Primary Key        │
-│ userId (INT)       - Foreign Key (User) │
-│ symbol (VARCHAR)   - BTC, ETH, SOL      │
-│ quantity (DECIMAL) - Amount held        │
-│ avgPrice (DECIMAL) - Average buy price  │
-│ createdAt          - When purchased     │
-│ updatedAt          - Last update        │
-└─────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│           PORTFOLIO TABLE                                       │
+├─────────────────────────────────────────────────────────────────┤
+│ id (INT)           - Primary Key                                │
+│ userId (INT)       - Foreign Key (User)                         │
+│ symbol (VARCHAR)   - BTC, ETH, SOL, XRP, ADA, DOGE, MATIC, LINK│
+│ quantity (DECIMAL) - Amount held                                │
+│ avgPrice (DECIMAL) - Average buy price                          │
+│ createdAt          - When purchased                             │
+│ updatedAt          - Last update                                │
+└─────────────────────────────────────────────────────────────────┘
 
-┌─────────────────────────────────────────┐
-│          TRANSACTION TABLE              │
-├─────────────────────────────────────────┤
-│ id (INT)           - Primary Key        │
-│ userId (INT)       - Foreign Key (User) │
-│ symbol (VARCHAR)   - BTC, ETH, SOL      │
-│ type (ENUM)        - BUY or SELL        │
-│ orderType (ENUM)   - MARKET or LIMIT    │
-│ price (DECIMAL)    - Trade price        │
-│ amount (DECIMAL)   - Quantity traded    │
-│ status (ENUM)      - COMPLETED/PENDING  │
-│ createdAt          - Trade timestamp    │
-│ updatedAt          - Last update        │
-└─────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│          TRANSACTION TABLE                                      │
+├─────────────────────────────────────────────────────────────────┤
+│ id (INT)           - Primary Key                                │
+│ userId (INT)       - Foreign Key (User)                         │
+│ symbol (VARCHAR)   - BTC, ETH, SOL, XRP, ADA, DOGE, MATIC, LINK│
+│ type (ENUM)        - BUY or SELL                                │
+│ orderType (ENUM)   - MARKET or LIMIT                            │
+│ price (DECIMAL)    - Trade price                                │
+│ amount (DECIMAL)   - Quantity traded                            │
+│ status (ENUM)      - COMPLETED/PENDING                          │
+│ createdAt          - Trade timestamp                            │
+│ updatedAt          - Last update                                │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -453,7 +453,7 @@ After following these steps, you should see:
 - Account creation dates
 
 ### Portfolio Table
-- Cryptocurrency holdings (BTC, ETH, SOL)
+- Cryptocurrency holdings (BTC, ETH, SOL, XRP, ADA, DOGE, MATIC, LINK)
 - Quantity of each coin
 - Average purchase price
 
