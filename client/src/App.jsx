@@ -239,125 +239,135 @@ function App() {
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Quick Price Ticker */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-          {Object.entries(prices).map(([symbol, price]) => (
-            <button
-              key={symbol}
-              onClick={() => setSelectedSymbol(symbol)}
-              className={`p-4 rounded-lg border-2 transition-all ${
-                selectedSymbol === symbol
-                  ? `${getCryptoBgColor(symbol)} border-${symbol === 'BTC' ? 'orange' : symbol === 'ETH' ? 'purple' : 'green'}-500`
-                  : 'bg-slate-800 border-slate-700 hover:border-slate-600'
-              }`}
-            >
-              <div className="flex items-center gap-3 mb-2">
-                <div className={`w-8 h-8 rounded-full ${getCryptoBgColor(symbol)} flex items-center justify-center`}>
-                  <div className={`${getCryptoColor(symbol)}`}>
-                    {getCryptoIcon(symbol, 16)}
+      {/* Main Content with Sticky Ticker */}
+      <main className="flex gap-4 px-4 sm:px-6 lg:px-8 py-8">
+        {/* Left Content - Main Dashboard */}
+        <div className="flex-1 min-w-0">
+          {/* Dashboard Grid */}
+          <div className="grid grid-cols-1 gap-8">
+            {/* Trading Chart - Full Width */}
+            <div className="w-full bg-slate-800 rounded-lg p-4 border border-slate-700">
+              <TradingChart symbol={selectedSymbol} height={400} />
+            </div>
+
+            {/* Portfolio - Full Width with Trade Button */}
+            <div className="w-full relative">
+              <div className="absolute top-6 right-6 z-10 flex gap-2">
+                <button
+                  onClick={() => setIsOrderModalOpen(true)}
+                  className="px-6 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg transition-all hover:shadow-lg"
+                >
+                  Set Order
+                </button>
+                <button
+                  onClick={() => setIsTradeModalOpen(true)}
+                  className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition-all hover:shadow-lg"
+                >
+                  Trade
+                </button>
+              </div>
+              <PortfolioTable userId={userId} />
+            </div>
+
+            {/* Active Orders */}
+            <OrdersList refreshTrigger={ordersRefreshTrigger} />
+          </div>
+        </div>
+
+        {/* Right Sidebar - Sticky Price Ticker */}
+        <div className="hidden lg:block w-72 sticky top-20 h-fit">
+          <div className="bg-slate-800 rounded-lg border border-slate-700 overflow-hidden">
+            {/* Header */}
+            <div className="bg-slate-700 px-4 py-3 border-b border-slate-600">
+              <h3 className="text-sm font-bold text-white">Live Prices</h3>
+              <p className="text-xs text-gray-400 mt-1">Click to select</p>
+            </div>
+
+            {/* Price List */}
+            <div className="space-y-2 p-3">
+              {Object.entries(prices).map(([symbol, price]) => (
+                <button
+                  key={symbol}
+                  onClick={() => setSelectedSymbol(symbol)}
+                  className={`w-full p-3 rounded-lg border-2 transition-all text-left ${
+                    selectedSymbol === symbol
+                      ? `${getCryptoBgColor(symbol)} border-${symbol === 'BTC' ? 'orange' : symbol === 'ETH' ? 'purple' : 'green'}-500`
+                      : 'bg-slate-700 border-slate-600 hover:border-slate-500'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 mb-1">
+                    <div className={`w-6 h-6 rounded-full ${getCryptoBgColor(symbol)} flex items-center justify-center flex-shrink-0`}>
+                      <div className={`${getCryptoColor(symbol)} text-xs`}>
+                        {getCryptoIcon(symbol, 14)}
+                      </div>
+                    </div>
+                    <span className="text-sm font-semibold text-gray-200">{symbol}</span>
                   </div>
-                </div>
-                <div className="text-sm text-gray-400 font-semibold">{symbol}</div>
-              </div>
-              <div className={`text-2xl font-bold ${getCryptoColor(symbol)}`}>
-                ${parseFloat(price).toFixed(2)}
-              </div>
-            </button>
-          ))}
-        </div>
-
-        {/* Dashboard Grid */}
-        <div className="grid grid-cols-1 gap-8">
-          {/* Trading Chart - Full Width */}
-          <div className="w-full bg-slate-800 rounded-lg p-4 border border-slate-700">
-            <TradingChart symbol={selectedSymbol} height={400} />
-          </div>
-
-          {/* Portfolio - Full Width with Trade Button */}
-          <div className="w-full relative">
-            <div className="absolute top-6 right-6 z-10 flex gap-2">
-              <button
-                onClick={() => setIsOrderModalOpen(true)}
-                className="px-6 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg transition-all hover:shadow-lg"
-              >
-                Set Order
-              </button>
-              <button
-                onClick={() => setIsTradeModalOpen(true)}
-                className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition-all hover:shadow-lg"
-              >
-                Trade
-              </button>
-            </div>
-            <PortfolioTable userId={userId} />
-          </div>
-
-          {/* Active Orders */}
-          <OrdersList refreshTrigger={ordersRefreshTrigger} />
-        </div>
-
-        {/* Trade Modal */}
-        {isTradeModalOpen && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <div className="bg-slate-800 rounded-lg border border-slate-700 max-w-md w-full shadow-2xl">
-              <div className="flex justify-between items-center p-6 border-b border-slate-700">
-                <h2 className="text-2xl font-bold text-white">Trade</h2>
-                <button
-                  onClick={() => setIsTradeModalOpen(false)}
-                  className="text-gray-400 hover:text-white transition-colors"
-                >
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
+                  <div className={`text-lg font-bold ${getCryptoColor(symbol)}`}>
+                    ${parseFloat(price).toFixed(2)}
+                  </div>
                 </button>
-              </div>
-              <div className="p-6">
-                <TradeForm
-                  userId={userId}
-                  onTradeSuccess={(data) => {
-                    handleTradeSuccess(data);
-                    setIsTradeModalOpen(false);
-                  }}
-                />
-              </div>
+              ))}
             </div>
           </div>
-        )}
-
-        {/* Order Modal */}
-        {isOrderModalOpen && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <div className="bg-slate-800 rounded-lg border border-slate-700 max-w-md w-full shadow-2xl max-h-[90vh] overflow-y-auto">
-              <div className="flex justify-between items-center p-6 border-b border-slate-700 sticky top-0 bg-slate-800">
-                <h2 className="text-2xl font-bold text-white">Set Automatic Order</h2>
-                <button
-                  onClick={() => setIsOrderModalOpen(false)}
-                  className="text-gray-400 hover:text-white transition-colors"
-                >
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-              <div className="p-6">
-                <OrderForm
-                  onOrderSuccess={(data) => {
-                    setOrdersRefreshTrigger(prev => prev + 1);
-                    setIsOrderModalOpen(false);
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Portfolio Table - Full Width on Mobile */}
-        <div className="mt-8 block lg:hidden">
-          <PortfolioTable userId={userId} />
         </div>
       </main>
+
+      {/* Trade Modal */}
+      {isTradeModalOpen && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-slate-800 rounded-lg border border-slate-700 max-w-md w-full shadow-2xl">
+            <div className="flex justify-between items-center p-6 border-b border-slate-700">
+              <h2 className="text-2xl font-bold text-white">Trade</h2>
+              <button
+                onClick={() => setIsTradeModalOpen(false)}
+                className="text-gray-400 hover:text-white transition-colors"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <div className="p-6">
+              <TradeForm
+                userId={userId}
+                onTradeSuccess={() => {
+                  handleTradeSuccess();
+                  setIsTradeModalOpen(false);
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Order Modal */}
+      {isOrderModalOpen && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-slate-800 rounded-lg border border-slate-700 max-w-md w-full shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center p-6 border-b border-slate-700 sticky top-0 bg-slate-800">
+              <h2 className="text-2xl font-bold text-white">Set Automatic Order</h2>
+              <button
+                onClick={() => setIsOrderModalOpen(false)}
+                className="text-gray-400 hover:text-white transition-colors"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <div className="p-6">
+              <OrderForm
+                onOrderSuccess={() => {
+                  setOrdersRefreshTrigger((prev) => prev + 1);
+                  setIsOrderModalOpen(false);
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
 
       {/* Footer */}
       <footer className="bg-slate-800 border-t border-slate-700 mt-12">
