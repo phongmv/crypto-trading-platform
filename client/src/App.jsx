@@ -275,22 +275,22 @@ function App() {
           </div>
         </div>
 
-        {/* Right Sidebar - Sticky Price Ticker */}
-        <div className="hidden lg:block w-72 sticky top-20 h-fit">
-          <div className="bg-slate-800 rounded-lg border border-slate-700 overflow-hidden">
-            {/* Header */}
-            <div className="bg-slate-700 px-4 py-3 border-b border-slate-600">
+        {/* Right Sidebar - Sticky Live Price Ticker with Internal Scrolling */}
+        <div className="hidden lg:block w-72 sticky top-20 h-[calc(100vh-120px)] z-30">
+          <div className="bg-slate-800 rounded-lg border border-slate-700 overflow-hidden flex flex-col h-full">
+            {/* Header - Fixed */}
+            <div className="bg-slate-700 px-4 py-3 border-b border-slate-600 flex-shrink-0">
               <h3 className="text-sm font-bold text-white">Live Prices</h3>
               <p className="text-xs text-gray-400 mt-1">Click to select</p>
             </div>
 
-            {/* Price List */}
-            <div className="space-y-2 p-3">
+            {/* Price List - Scrollable */}
+            <div className="space-y-2 p-3 overflow-y-auto flex-1 scrollbar-thin scrollbar-thumb-slate-600 scrollbar-track-slate-700">
               {Object.entries(prices).map(([symbol, price]) => (
                 <button
                   key={symbol}
                   onClick={() => setSelectedSymbol(symbol)}
-                  className={`w-full p-3 rounded-lg border-2 transition-all text-left ${
+                  className={`w-full p-3 rounded-lg border-2 transition-all text-left flex-shrink-0 ${
                     selectedSymbol === symbol
                       ? `${getCryptoBgColor(symbol)} border-${symbol === 'BTC' ? 'orange' : symbol === 'ETH' ? 'purple' : 'green'}-500`
                       : 'bg-slate-700 border-slate-600 hover:border-slate-500'
