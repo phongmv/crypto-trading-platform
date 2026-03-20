@@ -210,13 +210,14 @@ app.get(
   asyncHandler(async (req, res) => {
     const { userId } = req.params;
     const parsedUserId = parseInt(userId);
+    const lang = typeof req.query.lang === 'string' ? req.query.lang : 'en';
 
     try {
       // Get current prices from price service
       const currentPrices = priceService.getAllPrices();
 
       // Get portfolio health analysis
-      const health = await portfolioHealthService.getPortfolioHealth(parsedUserId, currentPrices);
+      const health = await portfolioHealthService.getPortfolioHealth(parsedUserId, currentPrices, { lang });
 
       res.json({
         success: true,

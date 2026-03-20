@@ -10,6 +10,7 @@ import PortfolioHealthCard from './components/PortfolioHealthCard';
 import LoginPage from './pages/LoginPage';
 import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from './utils/cryptoIcons';
 import io from 'socket.io-client';
+import { getInitialLang, setLang as persistLang } from './utils/i18n';
 
 /**
  * Main App Component
@@ -27,6 +28,7 @@ function App() {
   const [isTradeModalOpen, setIsTradeModalOpen] = useState(false);
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
   const [ordersRefreshTrigger, setOrdersRefreshTrigger] = useState(0);
+  const [lang, setLang] = useState('en');
 
   // Check if user is logged in on mount
   useEffect(() => {
@@ -172,6 +174,18 @@ function App() {
     setBalance(0);
   };
 
+  useEffect(() => {
+    setLang(getInitialLang());
+  }, []);
+
+  const toggleLang = () => {
+    setLang((prev) => {
+      const next = prev === 'en' ? 'vi' : 'en';
+      persistLang(next);
+      return next;
+    });
+  };
+
   // Show login page if not authenticated
   if (!isAuthenticated) {
     return <LoginPage onLoginSuccess={handleLoginSuccess} />;
@@ -229,6 +243,15 @@ function App() {
                 </p>
               </div>
 
+              {/* Language Toggle Button */}
+              <button
+                onClick={toggleLang}
+                className="px-3 py-2 rounded-lg border border-slate-600 bg-slate-700 hover:bg-slate-600 text-xs font-semibold"
+                title="Switch language"
+              >
+                {lang === 'en' ? 'EN' : 'VI'}
+              </button>
+
               {/* Logout Button */}
               <button
                 onClick={handleLogout}
@@ -253,7 +276,7 @@ function App() {
             </div>
 
             {/* Portfolio Health Check */}
-            <PortfolioHealthCard userId={userId} />
+            <PortfolioHealthCard userId={userId} lang={lang} />
 
             {/* Portfolio - Full Width with Trade Button */}
             <div className="w-full relative">

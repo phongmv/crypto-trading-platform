@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { t as tr } from '../utils/i18n';
 
 /**
  * Hook for typewriter effect
@@ -33,7 +34,7 @@ function useTypewriter(text, speed = 50) {
  * Portfolio Health Check Component
  * Displays portfolio health status with AI-powered risk assessment
  */
-function PortfolioHealthCard({ userId }) {
+function PortfolioHealthCard({ userId, lang = 'en' }) {
   const [loading, setLoading] = useState(false);
   const [health, setHealth] = useState(null);
   const [error, setError] = useState(null);
@@ -45,7 +46,7 @@ function PortfolioHealthCard({ userId }) {
     setHealth(null);
 
     try {
-      const response = await fetch(`/api/portfolio/${userId}/health`);
+      const response = await fetch(`/api/portfolio/${userId}/health?lang=${encodeURIComponent(lang)}`);
       const data = await response.json();
 
       if (!response.ok) {
@@ -54,9 +55,9 @@ function PortfolioHealthCard({ userId }) {
         // Check if it's an API key error
         if (response.status === 401 || errorMsg.includes('API configuration')) {
           throw new Error(
-            `⚠️ API Configuration Error: ${errorMsg}\n\n` +
-            `Please set your GROQ_API_KEY in server/.env file.\n` +
-            `Get it from: https://console.groq.com/keys`
+            `⚠️ ${tr(lang, 'apiConfigErrorTitle')}: ${errorMsg}\n\n` +
+            `${tr(lang, 'apiConfigGroqKey')}\n` +
+            `${tr(lang, 'apiConfigGroqLink')}`
           );
         }
 
@@ -160,9 +161,9 @@ function PortfolioHealthCard({ userId }) {
       {/* Header */}
       <div className="flex justify-between items-center mb-4">
         <div>
-          <h3 className="text-lg font-bold text-white">💚 Portfolio Health</h3>
+          <h3 className="text-lg font-bold text-white">💚 {tr(lang, 'portfolioHealthTitle')}</h3>
           <p className="text-xs text-gray-400 mt-1">
-            AI-powered portfolio risk check
+            {tr(lang, 'portfolioHealthSubtitle')}
           </p>
         </div>
         <button
@@ -173,11 +174,11 @@ function PortfolioHealthCard({ userId }) {
           {loading ? (
             <>
               <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-              Analyzing...
+              {tr(lang, 'analyzing')}
             </>
           ) : (
             <>
-              🔍 Check now
+              🔍 {tr(lang, 'checkNow')}
             </>
           )}
         </button>
@@ -187,17 +188,17 @@ function PortfolioHealthCard({ userId }) {
       {error && (
         <div className="mt-4 p-4 bg-red-900 border border-red-700 rounded-lg">
           <p className="text-red-200 text-sm whitespace-pre-wrap leading-relaxed">
-            ❌ Error: {error}
+            ❌ {tr(lang, 'errorPrefix')}: {error}
           </p>
           {error.includes('API Configuration') && (
             <div className="mt-3 pt-3 border-t border-red-700">
-              <p className="text-red-100 text-xs font-semibold mb-2">💡 How to fix:</p>
+              <p className="text-red-100 text-xs font-semibold mb-2">💡 {tr(lang, 'howToFix')}:</p>
               <ol className="text-red-200 text-xs space-y-1 list-decimal list-inside">
-                <li>Visit: <span className="font-mono text-blue-300">https://console.groq.com/keys</span></li>
-                <li>Create a new API key</li>
-                <li>Copy the API key</li>
-                <li>Set <span className="font-mono">GROQ_API_KEY</span> in <span className="font-mono">server/.env</span></li>
-                <li>Restart the backend server</li>
+                <li>{tr(lang, 'fixStep1')}</li>
+                <li>{tr(lang, 'fixStep2')}</li>
+                <li>{tr(lang, 'fixStep3')}</li>
+                <li>{tr(lang, 'fixStep4')}</li>
+                <li>{tr(lang, 'fixStep5')}</li>
               </ol>
             </div>
           )}
@@ -210,13 +211,13 @@ function PortfolioHealthCard({ userId }) {
           {/* Portfolio Summary */}
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div className="bg-slate-700 rounded p-3">
-              <p className="text-gray-400 text-xs">Portfolio value</p>
+              <p className="text-gray-400 text-xs">{tr(lang, 'portfolioValue')}</p>
               <p className="text-white font-bold text-lg">
                 ${parseFloat(health.totalValue).toLocaleString('en-US', { maximumFractionDigits: 2 })}
               </p>
             </div>
             <div className="bg-slate-700 rounded p-3">
-              <p className="text-gray-400 text-xs">Market trend</p>
+              <p className="text-gray-400 text-xs">{tr(lang, 'marketTrend')}</p>
               <p className={`font-bold text-lg ${health.marketTrend === 'Bullish' ? 'text-green-400' : 'text-red-400'}`}>
                 {health.marketTrend === 'Bullish' ? '📈 Bullish' : '📉 Bearish'}
               </p>
@@ -225,7 +226,7 @@ function PortfolioHealthCard({ userId }) {
 
           {/* Allocation Breakdown */}
           <div className="space-y-2">
-            <p className="text-gray-400 text-xs font-semibold">Asset allocation:</p>
+            <p className="text-gray-400 text-xs font-semibold">{tr(lang, 'assetAllocation')}:</p>
             <div className="space-y-2">
               {Object.entries(health.portfolioAllocation)
                 .sort((a, b) => b[1] - a[1])
@@ -266,15 +267,15 @@ function PortfolioHealthCard({ userId }) {
           {health.aiAnalysis && (
             <div className="grid grid-cols-2 gap-3 text-sm mt-4">
               <div className="bg-slate-700 rounded p-3">
-                <p className="text-gray-400 text-xs">Max concentration</p>
+                <p className="text-gray-400 text-xs">{tr(lang, 'maxConcentration')}</p>
                 <p className="text-white font-bold text-lg">
-                  {health.aiAnalysis.maxConcentration.toFixed(1)}%
+                  {Number(health.aiAnalysis.maxConcentration ?? 0).toFixed(1)}%
                 </p>
               </div>
               <div className="bg-slate-700 rounded p-3">
-                <p className="text-gray-400 text-xs">Number of assets</p>
+                <p className="text-gray-400 text-xs">{tr(lang, 'numberOfAssets')}</p>
                 <p className="text-white font-bold text-lg">
-                  {health.aiAnalysis.holdingCount}
+                  {health.aiAnalysis.holdingCount ?? 0}
                 </p>
               </div>
             </div>
@@ -282,8 +283,17 @@ function PortfolioHealthCard({ userId }) {
 
           {/* Cache Info */}
           <p className="text-xs text-gray-500 mt-3">
-            ⏱️ Cached for 5 minutes
+            ⏱️ {tr(lang, 'cachedFor5m')}
           </p>
+
+          {/* Empty portfolio help */}
+          {health.aiAnalysis?.isEmptyPortfolio && (
+            <div className="mt-4 p-4 bg-slate-700/40 border border-slate-600 rounded-lg">
+              <p className="text-gray-200 text-sm">
+                {tr(lang, 'emptyPortfolioTip')}
+              </p>
+            </div>
+          )}
         </div>
       )}
 
@@ -291,11 +301,11 @@ function PortfolioHealthCard({ userId }) {
       {!health && !loading && !error && (
         <div className="text-center py-8">
           <p className="text-gray-400 text-sm mb-4">
-            Click "Check now" to analyze your portfolio
+            {tr(lang, 'emptyStateTitle')}
           </p>
           <div className="inline-flex items-center gap-2 text-xs text-gray-500">
             <span>💡</span>
-            Get a quick AI risk summary
+            {tr(lang, 'emptyStateHint')}
           </div>
         </div>
       )}
