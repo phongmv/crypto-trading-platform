@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import io from 'socket.io-client';
-import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from '../utils/cryptoIcons';
+import { getCryptoIcon, getCryptoColor } from '../utils/cryptoIcons';
 
 /**
  * TradeForm Component
@@ -16,7 +16,6 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
   const [estimatedTotal, setEstimatedTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
-  const [socketRef, setSocketRef] = useState(null);
   const [userBalance, setUserBalance] = useState(0);
   const [portfolioHoldings, setPortfolioHoldings] = useState({});
   const [validationError, setValidationError] = useState('');
@@ -70,7 +69,6 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
       transports: ['websocket', 'polling'],
       upgrade: true,
     });
-    setSocketRef(socket);
 
     socket.on('prices:update', (priceUpdate) => {
       if (priceUpdate.symbol === symbol) {
@@ -80,6 +78,7 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
 
     return () => {
       socket.off('prices:update');
+      socket.close();
     };
   }, [symbol]);
 
@@ -180,11 +179,11 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
   };
 
   return (
-    <div className="w-full bg-slate-700/30 rounded-lg p-0">
+    <div className="w-full">
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Symbol Selection */}
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-2">
+          <label className="block text-sm font-medium text-galaxy-muted mb-2">
             Cryptocurrency (8 Available)
           </label>
           <div className="grid grid-cols-4 gap-2">
@@ -193,16 +192,16 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
                 key={sym}
                 type="button"
                 onClick={() => setSymbol(sym)}
-                className={`p-2 rounded-lg border-2 transition-all flex flex-col items-center gap-1 ${
+                className={`p-2 rounded-xl border transition-all flex flex-col items-center gap-1 ${
                   symbol === sym
-                    ? `${getCryptoBgColor(sym)} border-${sym === 'BTC' ? 'orange' : sym === 'ETH' ? 'purple' : sym === 'SOL' ? 'green' : 'blue'}-500`
-                    : 'bg-slate-700 border-slate-600 hover:border-slate-500'
+                    ? 'bg-white/5 border-galaxy-cyan/60 shadow-neon-cyan'
+                    : 'bg-white/5 border-white/10 hover:border-white/20'
                 }`}
               >
                 <div className={`w-5 h-5 flex items-center justify-center ${getCryptoColor(sym)}`}>
                   {getCryptoIcon(sym, 16)}
                 </div>
-                <span className={`text-xs font-semibold ${symbol === sym ? getCryptoColor(sym) : 'text-gray-300'}`}>
+                <span className={`text-xs font-semibold ${symbol === sym ? 'text-white' : 'text-galaxy-muted'}`}>
                   {sym}
                 </span>
               </button>
@@ -211,28 +210,28 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
         </div>
 
         {/* Current Price Display */}
-        <div className="bg-slate-700 rounded-lg p-3">
+        <div className="rounded-xl px-4 py-3 galaxy-glass border border-white/10">
           <div className="flex justify-between items-center">
-            <span className="text-sm text-gray-400">Current Price</span>
-            <span className="text-lg font-bold text-emerald-400">
-              ${currentPrice.toFixed(2)}
+            <span className="text-sm text-galaxy-muted">Current Price</span>
+            <span className="text-lg font-bold text-galaxy-cyan neon-number font-mono tabular-nums">
+              ${Number(currentPrice).toFixed(2)}
             </span>
           </div>
         </div>
 
         {/* Trade Type Selection */}
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-2">
+          <label className="block text-sm font-medium text-galaxy-muted mb-2">
             Order Type
           </label>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setType('BUY')}
-              className={`flex-1 py-2 rounded-lg font-semibold transition-colors ${
+              className={`flex-1 py-2 rounded-xl font-semibold transition-all border border-white/10 ${
                 type === 'BUY'
-                  ? 'bg-emerald-500 text-white'
-                  : 'bg-slate-700 text-gray-300 hover:bg-slate-600'
+                  ? 'bg-galaxy-cyan/15 text-white shadow-neon-cyan'
+                  : 'bg-white/5 text-galaxy-muted hover:bg-white/8'
               }`}
             >
               BUY
@@ -240,10 +239,10 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
             <button
               type="button"
               onClick={() => setType('SELL')}
-              className={`flex-1 py-2 rounded-lg font-semibold transition-colors ${
+              className={`flex-1 py-2 rounded-xl font-semibold transition-all border border-white/10 ${
                 type === 'SELL'
-                  ? 'bg-red-500 text-white'
-                  : 'bg-slate-700 text-gray-300 hover:bg-slate-600'
+                  ? 'bg-galaxy-magenta/15 text-white shadow-neon-magenta'
+                  : 'bg-white/5 text-galaxy-muted hover:bg-white/8'
               }`}
             >
               SELL
@@ -254,10 +253,10 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
         {/* Amount Input with Balance/Portfolio Info */}
         <div>
           <div className="flex justify-between items-center mb-2">
-            <label className="block text-sm font-medium text-gray-300">
+            <label className="block text-sm font-medium text-galaxy-muted">
               Amount ({symbol})
             </label>
-            <span className="text-xs text-gray-400">
+            <span className="text-xs text-galaxy-muted font-mono tabular-nums">
               {type === 'BUY'
                 ? `Balance: $${userBalance.toFixed(2)}`
                 : `Available: ${(portfolioHoldings[symbol] || 0).toFixed(8)} ${symbol}`}
@@ -270,17 +269,19 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             placeholder="0.0"
-            className={`w-full px-4 py-2 bg-slate-700 text-white placeholder-gray-500 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-              validationError ? 'border-red-500' : 'border-slate-600'
+            className={`w-full px-4 py-2 rounded-xl bg-white/5 text-white placeholder-white/25 border outline-none transition focus:ring-2 ${
+              validationError
+                ? 'border-galaxy-magenta focus:ring-galaxy-magenta/20'
+                : 'border-white/10 focus:ring-galaxy-cyan/20 focus:border-galaxy-cyan'
             }`}
           />
         </div>
 
         {/* Estimated Total */}
-        <div className="bg-slate-700 rounded-lg p-3">
+        <div className="rounded-xl px-4 py-3 galaxy-glass border border-white/10">
           <div className="flex justify-between items-center">
-            <span className="text-sm text-gray-400">Estimated Total</span>
-            <span className="text-lg font-bold text-blue-400">
+            <span className="text-sm text-galaxy-muted">Estimated Total</span>
+            <span className="text-lg font-bold text-white font-mono tabular-nums">
               ${estimatedTotal.toFixed(2)}
             </span>
           </div>
@@ -288,7 +289,7 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
 
         {/* Validation Error Display */}
         {validationError && (
-          <div className="p-3 rounded-lg text-sm font-medium bg-red-500/20 text-red-300 border border-red-500/30">
+          <div className="p-3 rounded-xl text-sm font-medium bg-galaxy-magenta/12 text-galaxy-magenta border border-white/10">
             ⚠️ {validationError}
           </div>
         )}
@@ -296,10 +297,10 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
         {/* Message Display */}
         {message.text && (
           <div
-            className={`p-3 rounded-lg text-sm font-medium ${
+            className={`p-3 rounded-xl text-sm font-medium border border-white/10 ${
               message.type === 'success'
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                : 'bg-red-500/20 text-red-300 border border-red-500/30'
+                ? 'bg-galaxy-cyan/12 text-galaxy-cyan'
+                : 'bg-galaxy-magenta/12 text-galaxy-magenta'
             }`}
           >
             {message.text}
@@ -310,15 +311,15 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
         <button
           type="submit"
           disabled={loading || !amount || !!validationError}
-          className={`w-full py-3 rounded-lg font-bold text-white transition-all ${
+          className={`w-full py-3 rounded-xl font-bold text-white transition-all border border-white/10 disabled:opacity-60 disabled:cursor-not-allowed ${
             type === 'BUY'
-              ? 'bg-emerald-500 hover:bg-emerald-600 disabled:bg-gray-600'
-              : 'bg-red-500 hover:bg-red-600 disabled:bg-gray-600'
-          } disabled:cursor-not-allowed`}
+              ? 'bg-gradient-to-r from-galaxy-cyan/18 to-transparent hover:from-galaxy-cyan/22 shadow-glass'
+              : 'bg-gradient-to-r from-galaxy-magenta/18 to-transparent hover:from-galaxy-magenta/22 shadow-glass'
+          }`}
         >
           {loading ? (
             <span className="flex items-center justify-center gap-2">
-              <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+              <span className="loader-accretion" />
               Processing...
             </span>
           ) : (
@@ -331,4 +332,3 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
 };
 
 export default TradeForm;
-

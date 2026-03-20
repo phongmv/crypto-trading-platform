@@ -9,7 +9,11 @@ function PortfolioRow({ holding, price, pulseDir, showPulse, calculateGainLoss }
   const quantity = parseFloat(holding.quantity);
   const total = quantity * currentPrice;
   const { gainLoss, gainLossPercent } = calculateGainLoss(holding);
-  const isPositive = gainLoss >= 0;
+
+  const normalizedGainLoss = Math.abs(gainLoss) < 0.0000005 ? 0 : gainLoss;
+  const normalizedGainLossPercent = Math.abs(gainLossPercent) < 0.0000005 ? 0 : gainLossPercent;
+
+  const isPositive = normalizedGainLoss >= 0;
 
   const animatedPrice = useAnimatedNumber(currentPrice, { durationMs: 500 });
   const animatedRowValue = useAnimatedNumber(total, { durationMs: 500 });
@@ -60,10 +64,10 @@ function PortfolioRow({ holding, price, pulseDir, showPulse, calculateGainLoss }
       <td className="px-6 py-4 text-right w-[160px]">
         <div className="flex flex-col items-end">
           <span className={`font-mono font-semibold ${isPositive ? 'text-galaxy-cyan' : 'text-galaxy-magenta'}`}>
-            {isPositive ? '+' : ''}${gainLoss.toFixed(2)}
+            {isPositive ? '+' : '-'}${Math.abs(normalizedGainLoss).toFixed(2)}
           </span>
           <span className={`text-xs font-mono ${isPositive ? 'text-galaxy-cyan/80' : 'text-galaxy-magenta/80'}`}>
-            {isPositive ? '+' : ''}{gainLossPercent.toFixed(2)}%
+            {isPositive ? '+' : '-'}{Math.abs(normalizedGainLossPercent).toFixed(2)}%
           </span>
         </div>
       </td>

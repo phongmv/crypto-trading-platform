@@ -66,11 +66,9 @@ const OrdersList = ({ refreshTrigger = 0 }) => {
 
   if (loading) {
     return (
-      <div className="w-full bg-slate-800 rounded-lg p-6 border border-slate-700">
+      <div className="w-full rounded-2xl galaxy-glass border border-white/10 p-6 shadow-glass">
         <div className="flex items-center justify-center h-32">
-          <div className="animate-spin">
-            <div className="w-8 h-8 border-4 border-slate-600 border-t-blue-500 rounded-full"></div>
-          </div>
+          <div className="loader-accretion" />
         </div>
       </div>
     );
@@ -78,64 +76,49 @@ const OrdersList = ({ refreshTrigger = 0 }) => {
 
   if (orders.length === 0) {
     return (
-      <div className="w-full bg-slate-800 rounded-lg p-6 border border-slate-700">
-        <h2 className="text-2xl font-bold text-white mb-4">Active Orders</h2>
+      <div className="w-full rounded-2xl galaxy-glass border border-white/10 p-6 shadow-glass">
+        <h2 className="text-2xl font-bold text-white neon-title mb-2">Active Orders</h2>
+        <p className="text-xs text-galaxy-muted mb-6">Automate your entries and exits</p>
         <div className="text-center py-8">
-          <p className="text-gray-400 text-lg">No active orders</p>
-          <p className="text-gray-500 text-sm mt-2">Set an order to automatically buy or sell when price reaches your target</p>
+          <p className="text-galaxy-muted text-lg">No active orders</p>
+          <p className="text-galaxy-muted text-sm mt-2">Set an order to buy/sell when price hits your target.</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="w-full bg-slate-800 rounded-lg border border-slate-700 overflow-hidden">
-      <div className="p-6 border-b border-slate-700">
-        <h2 className="text-2xl font-bold text-white">Active Orders</h2>
-        <p className="text-gray-400 text-sm mt-1">
+    <div className="w-full rounded-2xl galaxy-glass border border-white/10 overflow-hidden shadow-glass">
+      <div className="p-6 border-b border-white/10">
+        <h2 className="text-2xl font-bold text-white neon-title">Active Orders</h2>
+        <p className="text-galaxy-muted text-sm mt-1">
           {orders.length} active order{orders.length !== 1 ? 's' : ''}
         </p>
       </div>
 
       {message && (
         <div className="px-6 pt-4">
-          <div className="p-3 rounded-lg text-sm font-medium bg-blue-500/20 text-blue-300 border border-blue-500/30">
+          <div className="p-3 rounded-xl text-sm font-medium bg-galaxy-cyan/10 text-galaxy-cyan border border-white/10">
             {message}
           </div>
         </div>
       )}
 
-      <div className="overflow-x-auto">
-        <table className="w-full">
-          <thead className="bg-slate-700">
+      <div className="overflow-x-auto overflow-y-hidden">
+        <table className="w-full min-w-[980px] table-fixed">
+          <thead className="bg-white/5">
             <tr>
-              <th className="px-6 py-3 text-left text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                Symbol
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                Type
-              </th>
-              <th className="px-6 py-3 text-right text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                Condition
-              </th>
-              <th className="px-6 py-3 text-right text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                Target Price
-              </th>
-              <th className="px-6 py-3 text-right text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                Quantity
-              </th>
-              <th className="px-6 py-3 text-right text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                Total Value
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                Status
-              </th>
-              <th className="px-6 py-3 text-center text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                Action
-              </th>
+              <th className="px-6 py-3 text-left text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Symbol</th>
+              <th className="px-6 py-3 text-left text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Type</th>
+              <th className="px-6 py-3 text-right text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Condition</th>
+              <th className="px-6 py-3 text-right text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Target</th>
+              <th className="px-6 py-3 text-right text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Qty</th>
+              <th className="px-6 py-3 text-right text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Value</th>
+              <th className="px-6 py-3 text-left text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Status</th>
+              <th className="px-6 py-3 text-center text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-700">
+          <tbody className="divide-y divide-white/5">
             {orders.map((order) => {
               const targetPrice = parseFloat(order.targetPrice);
               const quantity = parseFloat(order.quantity);
@@ -143,49 +126,38 @@ const OrdersList = ({ refreshTrigger = 0 }) => {
               const isBuy = order.tradeType === 'BUY';
 
               return (
-                <tr
-                  key={order.id}
-                  className="hover:bg-slate-700/50 transition-colors"
-                >
+                <tr key={order.id} className="hover:bg-galaxy-surface/40 transition-colors">
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className="text-white font-semibold">{order.symbol}</span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <span className={`inline-block px-3 py-1 rounded-full text-sm font-semibold ${
+                    <span className={`inline-block px-3 py-1 rounded-full text-xs font-bold border ${
                       isBuy
-                        ? 'bg-emerald-500/20 text-emerald-400'
-                        : 'bg-red-500/20 text-red-400'
+                        ? 'bg-galaxy-cyan/12 text-galaxy-cyan border-white/10 shadow-neon-cyan'
+                        : 'bg-galaxy-magenta/12 text-galaxy-magenta border-white/10 shadow-neon-magenta'
                     }`}>
                       {order.tradeType}
                     </span>
                   </td>
                   <td className="px-6 py-4 text-right">
-                    <span className="text-gray-300 font-mono">
-                      {order.condition}
-                    </span>
+                    <span className="text-galaxy-ink/90 font-mono tabular-nums">{order.condition}</span>
                   </td>
                   <td className="px-6 py-4 text-right">
-                    <span className="text-gray-300 font-mono">
-                      ${targetPrice.toFixed(2)}
-                    </span>
+                    <span className="text-galaxy-ink/90 font-mono tabular-nums">${targetPrice.toFixed(2)}</span>
                   </td>
                   <td className="px-6 py-4 text-right">
-                    <span className="text-gray-300 font-mono">
-                      {quantity.toFixed(8)}
-                    </span>
+                    <span className="text-galaxy-ink/90 font-mono tabular-nums">{quantity.toFixed(8)}</span>
                   </td>
                   <td className="px-6 py-4 text-right">
-                    <span className="text-blue-400 font-mono font-semibold">
-                      ${totalValue.toFixed(2)}
-                    </span>
+                    <span className="text-galaxy-cyan font-mono font-semibold tabular-nums">${totalValue.toFixed(2)}</span>
                   </td>
                   <td className="px-6 py-4">
-                    <span className={`inline-block px-2 py-1 rounded text-xs font-semibold ${
+                    <span className={`inline-block px-2 py-1 rounded-lg text-xs font-semibold border border-white/10 ${
                       order.status === 'ACTIVE'
-                        ? 'bg-yellow-500/20 text-yellow-400'
+                        ? 'bg-white/5 text-galaxy-ink'
                         : order.status === 'FILLED'
-                        ? 'bg-emerald-500/20 text-emerald-400'
-                        : 'bg-red-500/20 text-red-400'
+                        ? 'bg-galaxy-cyan/10 text-galaxy-cyan'
+                        : 'bg-galaxy-magenta/10 text-galaxy-magenta'
                     }`}>
                       {order.status}
                     </span>
@@ -194,7 +166,7 @@ const OrdersList = ({ refreshTrigger = 0 }) => {
                     <button
                       onClick={() => handleCancelOrder(order.id)}
                       disabled={order.status !== 'ACTIVE'}
-                      className="px-3 py-1 bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-500/30 rounded text-sm font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="px-3 py-1 rounded-xl border border-white/10 bg-galaxy-magenta/10 text-galaxy-magenta hover:bg-galaxy-magenta/15 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       Cancel
                     </button>

@@ -196,18 +196,26 @@ const OrderExecutionNotification = ({ notification }) => {
   const isBuy = notification.tradeType === 'BUY';
   const isCreated = notification.type === 'order_created';
 
-  const bgColor = isCreated
-    ? 'bg-blue-600'
-    : (isBuy ? 'bg-emerald-600' : 'bg-red-600');
-  const textColor = isCreated
-    ? 'text-blue-100'
-    : (isBuy ? 'text-emerald-100' : 'text-red-100');
-  const borderColor = isCreated
-    ? 'border-blue-400'
-    : (isBuy ? 'border-emerald-400' : 'border-red-400');
-  const iconBg = isCreated
-    ? 'bg-blue-500'
-    : (isBuy ? 'bg-emerald-500' : 'bg-red-500');
+  const tone = isCreated ? 'created' : isBuy ? 'buy' : 'sell';
+
+  const toneStyles =
+    tone === 'created'
+      ? {
+          outer: 'bg-white/5 border-white/10',
+          accent: 'text-galaxy-cyan',
+          icon: 'bg-galaxy-cyan/15 border-white/10 shadow-neon-cyan',
+        }
+      : tone === 'buy'
+        ? {
+            outer: 'bg-galaxy-cyan/8 border-white/10',
+            accent: 'text-galaxy-cyan',
+            icon: 'bg-galaxy-cyan/15 border-white/10 shadow-neon-cyan',
+          }
+        : {
+            outer: 'bg-galaxy-magenta/8 border-white/10',
+            accent: 'text-galaxy-magenta',
+            icon: 'bg-galaxy-magenta/15 border-white/10 shadow-neon-magenta',
+          };
 
   // Determine the type label
   const typeLabel = notification.type === 'order_executed' ? 'Order' : notification.type === 'order_created' ? 'Order Created' : 'Trade';
@@ -217,15 +225,15 @@ const OrderExecutionNotification = ({ notification }) => {
   return (
     <div
       className={`
-        ${bgColor} ${textColor} ${borderColor}
-        border rounded-lg p-4 shadow-lg animate-slide-in
+        galaxy-glass ${toneStyles.outer}
+        border rounded-2xl p-4 shadow-glass animate-slide-in
         pointer-events-auto max-w-sm w-80
       `}
     >
       {/* Header */}
       <div className="flex items-start justify-between mb-2">
         <div className="flex items-center gap-2">
-          <div className={`${iconBg} rounded-full p-2`}>
+          <div className={`${toneStyles.icon} border rounded-full p-2`}>
             {isCreated ? (
               <svg className="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-8.707a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
@@ -241,56 +249,29 @@ const OrderExecutionNotification = ({ notification }) => {
             )}
           </div>
           <div>
-            <h3 className="font-bold text-sm">
+            <h3 className="font-bold text-sm text-white neon-title">
               {isCreated ? '🎯 Order Created' : `${isBuy ? 'Buy' : 'Sell'} ${typeLabel} Executed`}
             </h3>
-            <p className="text-xs opacity-80">{notification.timestamp}</p>
+            <p className="text-xs text-galaxy-muted">{notification.timestamp}</p>
           </div>
         </div>
-        {/* Check icon */}
-        <div className="text-xl">✓</div>
+        <div className={`text-lg font-bold ${toneStyles.accent}`}>✓</div>
       </div>
 
       {/* Details */}
-      <div className="space-y-1 text-sm">
+      <div className="space-y-1 text-sm text-galaxy-ink">
         <div className="flex justify-between">
-          <span className="opacity-80">Symbol:</span>
-          <span className="font-semibold">{notification.symbol}</span>
+          <span className="text-galaxy-muted">Symbol:</span>
+          <span className="font-semibold text-white">{notification.symbol}</span>
         </div>
         <div className="flex justify-between">
-          <span className="opacity-80">Quantity:</span>
-          <span className="font-semibold">{parseFloat(notification.quantity).toFixed(8)} {notification.symbol}</span>
+          <span className="text-galaxy-muted">Quantity:</span>
+          <span className="font-mono tabular-nums text-white">{Number(notification.quantity).toFixed(8)}</span>
         </div>
-        {isCreated ? (
-          <>
-            <div className="flex justify-between">
-              <span className="opacity-80">Target Price:</span>
-              <span className="font-semibold">${parseFloat(price || 0).toFixed(2)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="opacity-80">Condition:</span>
-              <span className="font-semibold">{notification.condition}</span>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="flex justify-between">
-              <span className="opacity-80">Price:</span>
-              <span className="font-semibold">${parseFloat(price || 0).toFixed(2)}</span>
-            </div>
-            {notification.condition && (
-              <div className="flex justify-between">
-                <span className="opacity-80">Condition:</span>
-                <span className="font-semibold">{notification.condition}</span>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-
-      {/* Progress bar */}
-      <div className="mt-3 h-1 bg-black bg-opacity-20 rounded-full overflow-hidden">
-        <div className="h-full bg-current opacity-60 animate-shrink-width" />
+        <div className="flex justify-between">
+          <span className="text-galaxy-muted">Price{condition}:</span>
+          <span className={`font-mono tabular-nums font-semibold ${toneStyles.accent}`}>${Number(price).toFixed(2)}</span>
+        </div>
       </div>
     </div>
   );

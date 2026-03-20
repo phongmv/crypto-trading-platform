@@ -105,25 +105,27 @@ const LoginPage = ({ onLoginSuccess }) => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center px-4">
+    <div className="galaxy-bg min-h-screen flex items-center justify-center px-4">
       <div className="w-full max-w-md">
         {/* Logo and Header */}
         <div className="text-center mb-8">
           <div className="flex justify-center mb-4">
-            <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center shadow-lg">
-              <span className="text-white font-bold text-3xl">₿</span>
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-galaxy-cyan/25 to-galaxy-magenta/20 border border-white/10 shadow-neon-cyan flex items-center justify-center">
+              <span className="text-white font-bold text-3xl neon-title">₿</span>
             </div>
           </div>
-          <h1 className="text-4xl font-bold text-white mb-2">CryptoTrade</h1>
-          <p className="text-gray-400 text-lg">
+          <h1 className="text-4xl font-bold text-white mb-2 neon-title">
+            CryptoTrade
+          </h1>
+          <p className="text-galaxy-muted text-lg">
             {isSignup
               ? 'Start trading with $10,000'
-              : 'Professional Crypto Trading Platform'}
+              : 'Professional Paper Trading Platform'}
           </p>
         </div>
 
         {/* Card */}
-        <div className="bg-slate-800/80 backdrop-blur border border-slate-700 rounded-2xl p-8 shadow-2xl">
+        <div className="galaxy-glass border border-white/10 rounded-2xl p-8 shadow-glass galaxy-warp">
           {/* Tabs */}
           <div className="flex gap-4 mb-8">
             <button
@@ -132,11 +134,12 @@ const LoginPage = ({ onLoginSuccess }) => {
                 setMessage({ type: '', text: '' });
                 setConfirmPassword('');
               }}
-              className={`flex-1 py-3 px-4 rounded-lg font-semibold transition-all ${
+              className={`flex-1 py-3 px-4 rounded-xl font-semibold transition-all border border-white/10 ${
                 !isSignup
-                  ? 'bg-blue-500 text-white shadow-lg'
-                  : 'bg-slate-700 text-gray-400 hover:bg-slate-600'
+                  ? 'bg-gradient-to-r from-galaxy-cyan/18 to-transparent text-white shadow-neon-cyan'
+                  : 'bg-white/5 text-galaxy-muted hover:bg-white/8'
               }`}
+              type="button"
             >
               Login
             </button>
@@ -145,11 +148,12 @@ const LoginPage = ({ onLoginSuccess }) => {
                 setIsSignup(true);
                 setMessage({ type: '', text: '' });
               }}
-              className={`flex-1 py-3 px-4 rounded-lg font-semibold transition-all ${
+              className={`flex-1 py-3 px-4 rounded-xl font-semibold transition-all border border-white/10 ${
                 isSignup
-                  ? 'bg-blue-500 text-white shadow-lg'
-                  : 'bg-slate-700 text-gray-400 hover:bg-slate-600'
+                  ? 'bg-gradient-to-r from-galaxy-magenta/18 to-transparent text-white shadow-neon-magenta'
+                  : 'bg-white/5 text-galaxy-muted hover:bg-white/8'
               }`}
+              type="button"
             >
               Sign Up
             </button>
@@ -159,7 +163,7 @@ const LoginPage = ({ onLoginSuccess }) => {
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Email */}
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-galaxy-muted mb-2">
                 Email Address
               </label>
               <input
@@ -167,13 +171,13 @@ const LoginPage = ({ onLoginSuccess }) => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition"
+                className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/25 focus:outline-none focus:border-galaxy-cyan focus:ring-2 focus:ring-galaxy-cyan/20 transition"
               />
             </div>
 
             {/* Password */}
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-galaxy-muted mb-2">
                 Password
               </label>
               <input
@@ -181,10 +185,10 @@ const LoginPage = ({ onLoginSuccess }) => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition"
+                className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/25 focus:outline-none focus:border-galaxy-cyan focus:ring-2 focus:ring-galaxy-cyan/20 transition"
               />
               {isSignup && (
-                <p className="text-xs text-gray-400 mt-1">
+                <p className="text-xs text-galaxy-muted mt-1">
                   ✓ 8+ characters ✓ Uppercase ✓ Lowercase ✓ Numbers
                 </p>
               )}
@@ -193,7 +197,7 @@ const LoginPage = ({ onLoginSuccess }) => {
             {/* Confirm Password (Signup only) */}
             {isSignup && (
               <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">
+                <label className="block text-sm font-medium text-galaxy-muted mb-2">
                   Confirm Password
                 </label>
                 <input
@@ -201,7 +205,7 @@ const LoginPage = ({ onLoginSuccess }) => {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition"
+                  className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/25 focus:outline-none focus:border-galaxy-magenta focus:ring-2 focus:ring-galaxy-magenta/20 transition"
                 />
               </div>
             )}
@@ -209,10 +213,10 @@ const LoginPage = ({ onLoginSuccess }) => {
             {/* Message */}
             {message.text && (
               <div
-                className={`p-3 rounded-lg text-sm font-medium ${
+                className={`p-3 rounded-xl text-sm font-medium border border-white/10 ${
                   message.type === 'error'
-                    ? 'bg-red-500/20 text-red-400 border border-red-500/30'
-                    : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                    ? 'bg-galaxy-magenta/12 text-galaxy-magenta'
+                    : 'bg-galaxy-cyan/12 text-galaxy-cyan'
                 }`}
               >
                 {message.text}
@@ -223,11 +227,11 @@ const LoginPage = ({ onLoginSuccess }) => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 px-4 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 disabled:from-gray-600 disabled:to-gray-700 text-white font-semibold rounded-lg transition-all shadow-lg hover:shadow-xl disabled:cursor-not-allowed"
+              className="w-full py-3 px-4 rounded-xl border border-white/10 bg-gradient-to-r from-galaxy-cyan/18 to-galaxy-magenta/12 hover:from-galaxy-cyan/22 hover:to-galaxy-magenta/16 text-white font-semibold transition-all shadow-glass disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {loading ? (
                 <span className="flex items-center justify-center gap-2">
-                  <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin"></div>
+                  <span className="loader-accretion" />
                   {isSignup ? 'Creating Account...' : 'Logging In...'}
                 </span>
               ) : isSignup ? (
@@ -240,8 +244,8 @@ const LoginPage = ({ onLoginSuccess }) => {
 
           {/* Sign Up Info */}
           {isSignup && (
-            <div className="mt-6 p-4 bg-blue-500/10 border border-blue-500/30 rounded-lg">
-              <p className="text-sm text-blue-300 text-center font-medium">
+            <div className="mt-6 p-4 bg-galaxy-cyan/8 border border-white/10 rounded-xl">
+              <p className="text-sm text-galaxy-cyan text-center font-medium">
                 🎉 New users get $10,000 starting balance!
               </p>
             </div>
@@ -249,7 +253,7 @@ const LoginPage = ({ onLoginSuccess }) => {
         </div>
 
         {/* Footer */}
-        <p className="text-center text-gray-500 text-sm mt-6">
+        <p className="text-center text-galaxy-muted text-sm mt-6">
           © 2026 CryptoTrade. All rights reserved.
         </p>
       </div>

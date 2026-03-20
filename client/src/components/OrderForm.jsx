@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { apiPost } from '../utils/apiHelper';
 import io from 'socket.io-client';
-import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from '../utils/cryptoIcons';
+import { getCryptoIcon, getCryptoColor } from '../utils/cryptoIcons';
 
 /**
  * OrderForm Component
@@ -104,7 +104,7 @@ const OrderForm = ({ onOrderSuccess = null }) => {
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Symbol Selection */}
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-2">
+          <label className="block text-sm font-medium text-galaxy-muted mb-2">
             Cryptocurrency (8 Available)
           </label>
           <div className="grid grid-cols-4 gap-2">
@@ -113,16 +113,16 @@ const OrderForm = ({ onOrderSuccess = null }) => {
                 key={sym}
                 type="button"
                 onClick={() => setSymbol(sym)}
-                className={`p-2 rounded-lg border-2 transition-all flex flex-col items-center gap-1 ${
+                className={`p-2 rounded-xl border transition-all flex flex-col items-center gap-1 ${
                   symbol === sym
-                    ? `${getCryptoBgColor(sym)} border-${sym === 'BTC' ? 'orange' : sym === 'ETH' ? 'purple' : sym === 'SOL' ? 'green' : 'blue'}-500`
-                    : 'bg-slate-700 border-slate-600 hover:border-slate-500'
+                    ? 'bg-white/5 border-galaxy-cyan/60 shadow-neon-cyan'
+                    : 'bg-white/5 border-white/10 hover:border-white/20'
                 }`}
               >
                 <div className={`w-5 h-5 flex items-center justify-center ${getCryptoColor(sym)}`}>
                   {getCryptoIcon(sym, 16)}
                 </div>
-                <span className={`text-xs font-semibold ${symbol === sym ? getCryptoColor(sym) : 'text-gray-300'}`}>
+                <span className={`text-xs font-semibold ${symbol === sym ? 'text-white' : 'text-galaxy-muted'}`}>
                   {sym}
                 </span>
               </button>
@@ -132,17 +132,17 @@ const OrderForm = ({ onOrderSuccess = null }) => {
 
         {/* Trade Type Selection */}
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-2">
+          <label className="block text-sm font-medium text-galaxy-muted mb-2">
             Trade Action
           </label>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setType('BUY')}
-              className={`flex-1 py-2 rounded-lg font-semibold transition-colors ${
+              className={`flex-1 py-2 rounded-xl font-semibold transition-all border border-white/10 ${
                 type === 'BUY'
-                  ? 'bg-emerald-500 text-white'
-                  : 'bg-slate-700 text-gray-300 hover:bg-slate-600'
+                  ? 'bg-galaxy-cyan/15 text-white shadow-neon-cyan'
+                  : 'bg-white/5 text-galaxy-muted hover:bg-white/8'
               }`}
             >
               Buy
@@ -150,10 +150,10 @@ const OrderForm = ({ onOrderSuccess = null }) => {
             <button
               type="button"
               onClick={() => setType('SELL')}
-              className={`flex-1 py-2 rounded-lg font-semibold transition-colors ${
+              className={`flex-1 py-2 rounded-xl font-semibold transition-all border border-white/10 ${
                 type === 'SELL'
-                  ? 'bg-red-500 text-white'
-                  : 'bg-slate-700 text-gray-300 hover:bg-slate-600'
+                  ? 'bg-galaxy-magenta/15 text-white shadow-neon-magenta'
+                  : 'bg-white/5 text-galaxy-muted hover:bg-white/8'
               }`}
             >
               Sell
@@ -163,17 +163,17 @@ const OrderForm = ({ onOrderSuccess = null }) => {
 
         {/* Condition Selection */}
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-2">
+          <label className="block text-sm font-medium text-galaxy-muted mb-2">
             Condition
           </label>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setCondition('ABOVE')}
-              className={`flex-1 py-2 rounded-lg font-semibold transition-colors ${
+              className={`flex-1 py-2 rounded-xl font-semibold transition-all border border-white/10 ${
                 condition === 'ABOVE'
-                  ? 'bg-purple-600 text-white'
-                  : 'bg-slate-700 text-gray-300 hover:bg-slate-600'
+                  ? 'bg-white/5 text-white shadow-neon-cyan'
+                  : 'bg-white/5 text-galaxy-muted hover:bg-white/8'
               }`}
             >
               Above (≥)
@@ -181,10 +181,10 @@ const OrderForm = ({ onOrderSuccess = null }) => {
             <button
               type="button"
               onClick={() => setCondition('BELOW')}
-              className={`flex-1 py-2 rounded-lg font-semibold transition-colors ${
+              className={`flex-1 py-2 rounded-xl font-semibold transition-all border border-white/10 ${
                 condition === 'BELOW'
-                  ? 'bg-purple-600 text-white'
-                  : 'bg-slate-700 text-gray-300 hover:bg-slate-600'
+                  ? 'bg-white/5 text-white shadow-neon-magenta'
+                  : 'bg-white/5 text-galaxy-muted hover:bg-white/8'
               }`}
             >
               Below (≤)
@@ -194,7 +194,7 @@ const OrderForm = ({ onOrderSuccess = null }) => {
 
         {/* Target Price Input */}
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-2">
+          <label className="block text-sm font-medium text-galaxy-muted mb-2">
             Target Price (USD)
           </label>
           <input
@@ -204,16 +204,16 @@ const OrderForm = ({ onOrderSuccess = null }) => {
             value={targetPrice}
             onChange={(e) => setTargetPrice(e.target.value)}
             placeholder="e.g., 94"
-            className="w-full px-4 py-2 bg-slate-700 text-white placeholder-gray-500 border border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            className="w-full px-4 py-2 rounded-xl bg-white/5 text-white placeholder-white/25 border border-white/10 focus:ring-2 focus:ring-galaxy-cyan/20 focus:border-galaxy-cyan outline-none transition"
           />
-          <p className="text-xs text-gray-400 mt-1">
+          <p className="text-xs text-galaxy-muted mt-1">
             Example: SOL {condition === 'ABOVE' ? '≥' : '≤'} 94
           </p>
         </div>
 
         {/* Quantity Input */}
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-2">
+          <label className="block text-sm font-medium text-galaxy-muted mb-2">
             Quantity ({symbol})
           </label>
           <input
@@ -223,18 +223,17 @@ const OrderForm = ({ onOrderSuccess = null }) => {
             value={quantity}
             onChange={(e) => setQuantity(e.target.value)}
             placeholder="0.0"
-            className="w-full px-4 py-2 bg-slate-700 text-white placeholder-gray-500 border border-slate-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            className="w-full px-4 py-2 rounded-xl bg-white/5 text-white placeholder-white/25 border border-white/10 focus:ring-2 focus:ring-galaxy-cyan/20 focus:border-galaxy-cyan outline-none transition"
           />
         </div>
-
 
         {/* Message Display */}
         {message.text && (
           <div
-            className={`p-3 rounded-lg text-sm font-medium ${
+            className={`p-3 rounded-xl text-sm font-medium border border-white/10 ${
               message.type === 'success'
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                : 'bg-red-500/20 text-red-300 border border-red-500/30'
+                ? 'bg-galaxy-cyan/12 text-galaxy-cyan'
+                : 'bg-galaxy-magenta/12 text-galaxy-magenta'
             }`}
           >
             {message.text}
@@ -245,11 +244,11 @@ const OrderForm = ({ onOrderSuccess = null }) => {
         <button
           type="submit"
           disabled={loading || !targetPrice || !quantity}
-          className={`w-full py-3 rounded-lg font-bold text-white transition-all ${
+          className={`w-full py-3 rounded-xl font-bold text-white transition-all border border-white/10 ${
             type === 'BUY'
-              ? 'bg-emerald-500 hover:bg-emerald-600 disabled:bg-gray-600'
-              : 'bg-red-500 hover:bg-red-600 disabled:bg-gray-600'
-          } disabled:cursor-not-allowed`}
+              ? 'bg-gradient-to-r from-galaxy-cyan/18 to-transparent hover:from-galaxy-cyan/22 shadow-glass'
+              : 'bg-gradient-to-r from-galaxy-magenta/18 to-transparent hover:from-galaxy-magenta/22 shadow-glass'
+          } disabled:opacity-60 disabled:cursor-not-allowed`}
         >
           {loading ? 'Setting Order...' : `Set ${type} Order`}
         </button>
@@ -259,4 +258,3 @@ const OrderForm = ({ onOrderSuccess = null }) => {
 };
 
 export default OrderForm;
-

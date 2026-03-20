@@ -285,34 +285,34 @@ function App() {
 
         {/* Right Sidebar - Sticky Live Price Ticker with Internal Scrolling */}
         <div className="hidden lg:block w-72 sticky top-20 h-[calc(100vh-120px)] z-30">
-          <div className="bg-slate-800 rounded-lg border border-slate-700 overflow-hidden flex flex-col h-full">
+          <div className="rounded-2xl galaxy-glass border border-white/10 overflow-hidden flex flex-col h-full shadow-glass">
             {/* Header - Fixed */}
-            <div className="bg-slate-700 px-4 py-3 border-b border-slate-600 flex-shrink-0">
-              <h3 className="text-sm font-bold text-white">Live Prices</h3>
-              <p className="text-xs text-gray-400 mt-1">Click to select</p>
+            <div className="bg-white/5 px-4 py-3 border-b border-white/10 flex-shrink-0">
+              <h3 className="text-sm font-bold text-white neon-title">Live Prices</h3>
+              <p className="text-xs text-galaxy-muted mt-1">Click to select</p>
             </div>
 
             {/* Price List - Scrollable */}
-            <div className="space-y-2 p-3 overflow-y-auto flex-1 scrollbar-thin scrollbar-thumb-slate-600 scrollbar-track-slate-700">
+            <div className="space-y-2 p-3 overflow-y-auto flex-1">
               {Object.entries(prices).map(([symbol, price]) => (
                 <button
                   key={symbol}
                   onClick={() => setSelectedSymbol(symbol)}
-                  className={`w-full p-3 rounded-lg border-2 transition-all text-left flex-shrink-0 ${
+                  className={`w-full p-3 rounded-xl border transition-all text-left flex-shrink-0 ${
                     selectedSymbol === symbol
-                      ? `${getCryptoBgColor(symbol)} border-${symbol === 'BTC' ? 'orange' : symbol === 'ETH' ? 'purple' : 'green'}-500`
-                      : 'bg-slate-700 border-slate-600 hover:border-slate-500'
+                      ? 'bg-white/5 border-galaxy-cyan/50 shadow-neon-cyan'
+                      : 'bg-white/5 border-white/10 hover:border-white/20 hover:bg-galaxy-surface/40'
                   }`}
                 >
                   <div className="flex items-center gap-2 mb-2">
-                    <div className={`w-6 h-6 rounded-full ${getCryptoBgColor(symbol)} flex items-center justify-center flex-shrink-0`}>
+                    <div className={`w-6 h-6 rounded-full ${getCryptoBgColor(symbol)} flex items-center justify-center flex-shrink-0 border border-white/10`}>
                       <div className={`${getCryptoColor(symbol)} text-xs`}>
                         {getCryptoIcon(symbol, 14)}
                       </div>
                     </div>
                     <span className="text-sm font-semibold text-gray-200">{symbol}</span>
                   </div>
-                  <div className={`text-lg font-bold ${getCryptoColor(symbol)} mb-2`}>
+                  <div className={`text-lg font-bold ${getCryptoColor(symbol)} mb-2 font-mono tabular-nums`}>
                     ${parseFloat(price).toFixed(2)}
                   </div>
                   <div className={`${getCryptoColor(symbol)}`}>
@@ -327,13 +327,13 @@ function App() {
 
       {/* Trade Modal */}
       {isTradeModalOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-slate-800 rounded-lg border border-slate-700 max-w-md w-full shadow-2xl">
-            <div className="flex justify-between items-center p-6 border-b border-slate-700">
-              <h2 className="text-2xl font-bold text-white">Trade</h2>
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <div className="rounded-2xl galaxy-glass border border-white/10 max-w-md w-full shadow-glass overflow-hidden">
+            <div className="flex justify-between items-center p-6 border-b border-white/10">
+              <h2 className="text-2xl font-bold text-white neon-title">Trade</h2>
               <button
                 onClick={() => setIsTradeModalOpen(false)}
-                className="text-gray-400 hover:text-white transition-colors"
+                className="text-galaxy-muted hover:text-white transition-colors"
               >
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -355,13 +355,13 @@ function App() {
 
       {/* Order Modal */}
       {isOrderModalOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-slate-800 rounded-lg border border-slate-700 max-w-md w-full shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center p-6 border-b border-slate-700 sticky top-0 bg-slate-800">
-              <h2 className="text-2xl font-bold text-white">Set Automatic Order</h2>
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <div className="rounded-2xl galaxy-glass border border-white/10 max-w-md w-full shadow-glass max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center p-6 border-b border-white/10 sticky top-0 galaxy-glass">
+              <h2 className="text-2xl font-bold text-white neon-title">Set Automatic Order</h2>
               <button
                 onClick={() => setIsOrderModalOpen(false)}
-                className="text-gray-400 hover:text-white transition-colors"
+                className="text-galaxy-muted hover:text-white transition-colors"
               >
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -380,10 +380,9 @@ function App() {
         </div>
       )}
 
-
       {/* Footer */}
-      <footer className="bg-slate-800 border-t border-slate-700 mt-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-gray-400">
+      <footer className="mt-12 border-t border-white/10 galaxy-glass">
+        <div className="px-4 sm:px-6 lg:px-8 py-6 text-center text-galaxy-muted">
           <p className="text-sm">
             © 2026 CryptoTrade Dashboard. Real-time data powered by Socket.io.
             Prices updated every second.
