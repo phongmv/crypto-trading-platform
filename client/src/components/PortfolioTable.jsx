@@ -249,21 +249,15 @@ const PortfolioTable = ({ userId = 1 }) => {
   }
 
   return (
-    <div className="w-full rounded-2xl galaxy-glass border border-white/10 overflow-hidden shadow-glass">
+    <div className="w-full rounded-2xl galaxy-glass border border-white/10 overflow-hidden shadow-glass relative">
       <div className="p-6 border-b border-white/10 flex items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-white neon-title mb-1">Portfolio</h2>
           <p className="text-xs text-galaxy-muted">Real-time valuation with ripple glow updates</p>
         </div>
-        <div className="text-right">
-          <p className="text-xs text-galaxy-muted">Total value</p>
-          <p className="text-xl font-extrabold text-galaxy-cyan neon-number font-mono">
-            ${animatedTotalValue.toFixed(2)}
-          </p>
-        </div>
       </div>
 
-      <div className="overflow-x-auto overflow-y-hidden">
+      <div className="overflow-x-auto overflow-y-hidden pb-16">
         <table className="w-full min-w-[980px] table-fixed">
           <colgroup>
             <col style={{ width: '140px' }} />
@@ -302,6 +296,16 @@ const PortfolioTable = ({ userId = 1 }) => {
             })}
           </tbody>
         </table>
+      </div>
+
+      {/* Total value (bottom-right) */}
+      <div className="pointer-events-none absolute bottom-4 right-4">
+        <div className="pointer-events-auto px-4 py-1 rounded-2xl galaxy-glass border border-white/10 shadow-neon-cyan">
+          <p className="text-xs text-galaxy-muted">Total value</p>
+          <p className="text-xl font-extrabold text-galaxy-cyan neon-number font-mono tabular-nums">
+            ${animatedTotalValue.toFixed(2)}
+          </p>
+        </div>
       </div>
     </div>
   );

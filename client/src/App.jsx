@@ -261,16 +261,16 @@ function App() {
 
             {/* Portfolio - Full Width with Trade Button */}
             <div className="w-full relative">
-              <div className="absolute top-6 right-6 z-10 flex gap-2">
+              <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-20 flex gap-2">
                 <button
                   onClick={() => setIsOrderModalOpen(true)}
-                  className="px-6 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg transition-all hover:shadow-lg"
+                  className="px-4 sm:px-6 py-2 rounded-xl border border-white/10 galaxy-glass text-white font-semibold hover:bg-white/5 transition-all"
                 >
                   Set Order
                 </button>
                 <button
                   onClick={() => setIsTradeModalOpen(true)}
-                  className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition-all hover:shadow-lg"
+                  className="px-4 sm:px-6 py-2 rounded-xl border border-white/10 bg-gradient-to-r from-galaxy-cyan/15 to-galaxy-magenta/10 text-white font-semibold hover:from-galaxy-cyan/20 hover:to-galaxy-magenta/15 transition-all"
                 >
                   Trade
                 </button>
