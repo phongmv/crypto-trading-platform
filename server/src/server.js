@@ -7,6 +7,7 @@ import tradeService from './services/tradeService.js';
 import OrderService from './services/orderService.js';
 import authService from './services/authService.js';
 import portfolioHealthService from './services/portfolioHealthService.js';
+import signalService from './services/signalService.js';
 import HealthCheck from './utils/healthCheck.js';
 import Decimal from 'decimal.js';
 import dotenv from 'dotenv';
@@ -151,6 +152,15 @@ app.get('/api/prices', asyncHandler((req, res) => {
       error: 'Failed to get prices: ' + error.message
     });
   }
+}));
+
+/**
+ * GET /api/signal
+ * AI Market Signal based on BTC/ETH 24h change and volume
+ */
+app.get('/api/signal', asyncHandler(async (req, res) => {
+  const signal = await signalService.getSmartSignal();
+  res.json({ success: true, data: signal });
 }));
 
 /**

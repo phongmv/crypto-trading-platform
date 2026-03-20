@@ -161,7 +161,7 @@ function PortfolioHealthCard({ userId, lang = 'en' }) {
       {/* Header */}
       <div className="flex justify-between items-center mb-4">
         <div>
-          <h3 className="text-lg font-bold text-white">💚 {tr(lang, 'portfolioHealthTitle')}</h3>
+          <h3 className="text-lg font-bold text-white">{tr(lang, 'portfolioHealthTitle')}</h3>
           <p className="text-xs text-gray-400 mt-1">
             {tr(lang, 'portfolioHealthSubtitle')}
           </p>

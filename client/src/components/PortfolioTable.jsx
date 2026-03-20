@@ -169,9 +169,6 @@ const PortfolioTable = ({ userId = 1 }) => {
     <div className="w-full bg-slate-800 rounded-lg border border-slate-700 overflow-hidden">
       <div className="p-6 border-b border-slate-700">
         <h2 className="text-2xl font-bold text-white mb-2">Portfolio</h2>
-        <div className="text-2xl font-bold text-blue-400">
-          Total Value: ${totalValue.toFixed(2)}
-        </div>
       </div>
 
       <div className="overflow-x-auto">

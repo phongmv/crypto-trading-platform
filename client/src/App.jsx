@@ -7,6 +7,7 @@ import OrdersList from './components/OrdersList';
 import NotificationCenter from './components/NotificationCenter';
 import MiniPriceChart from './components/MiniPriceChart';
 import PortfolioHealthCard from './components/PortfolioHealthCard';
+import SmartSignalCard from './components/SmartSignalCard';
 import LoginPage from './pages/LoginPage';
 import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from './utils/cryptoIcons';
 import io from 'socket.io-client';
@@ -274,6 +275,9 @@ function App() {
             <div className="w-full bg-slate-800 rounded-lg p-4 border border-slate-700">
               <TradingChart symbol={selectedSymbol} height={400} />
             </div>
+
+            {/* Smart Signal Card */}
+            <SmartSignalCard />
 
             {/* Portfolio Health Check */}
             <PortfolioHealthCard userId={userId} lang={lang} />
