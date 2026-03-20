@@ -1,6 +1,75 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import io from 'socket.io-client';
 import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from '../utils/cryptoIcons';
+import useAnimatedNumber from './useAnimatedNumber';
+
+function PortfolioRow({ holding, price, pulseDir, showPulse, calculateGainLoss }) {
+  const currentPrice = price || 0;
+  const avgPrice = parseFloat(holding.avgPrice);
+  const quantity = parseFloat(holding.quantity);
+  const total = quantity * currentPrice;
+  const { gainLoss, gainLossPercent } = calculateGainLoss(holding);
+  const isPositive = gainLoss >= 0;
+
+  const animatedPrice = useAnimatedNumber(currentPrice, { durationMs: 500 });
+  const animatedRowValue = useAnimatedNumber(total, { durationMs: 500 });
+
+  return (
+    <tr className="relative hover:bg-galaxy-surface/40 transition-colors">
+      {/* Symbol */}
+      <td className="px-6 py-4 whitespace-nowrap w-[140px]">
+        <div className="flex items-center">
+          <div className={`w-8 h-8 rounded-full ${getCryptoBgColor(holding.symbol)} flex items-center justify-center mr-3 border border-white/10`}>
+            <div className={`${getCryptoColor(holding.symbol)}`}>
+              {getCryptoIcon(holding.symbol, 16)}
+            </div>
+          </div>
+          <span className="text-white font-semibold">{holding.symbol}</span>
+        </div>
+      </td>
+
+      {/* Quantity */}
+      <td className="px-6 py-4 text-right w-[170px]">
+        <span className="text-galaxy-ink/90 font-mono tabular-nums">{quantity.toFixed(8)}</span>
+      </td>
+
+      {/* Avg Price */}
+      <td className="px-6 py-4 text-right w-[140px]">
+        <span className="text-galaxy-muted font-mono tabular-nums">${avgPrice.toFixed(2)}</span>
+      </td>
+
+      {/* Current Price */}
+      <td className="px-6 py-4 text-right w-[140px] relative overflow-hidden">
+        {showPulse && (
+          <span
+            className={`pointer-events-none absolute inset-0 opacity-0 animate-ripple-glow ${pulseDir === 'up' ? 'bg-galaxy-cyan/15' : 'bg-galaxy-magenta/15'}`}
+            style={{ mixBlendMode: 'screen' }}
+          />
+        )}
+        <span className={`relative z-10 font-mono font-semibold tabular-nums ${pulseDir === 'up' ? 'text-galaxy-cyan' : pulseDir === 'down' ? 'text-galaxy-magenta' : 'text-galaxy-ink/90'}`}>
+          ${animatedPrice.toFixed(2)}
+        </span>
+      </td>
+
+      {/* Total Value */}
+      <td className="px-6 py-4 text-right w-[160px]">
+        <span className="text-galaxy-cyan font-mono font-semibold tabular-nums">${animatedRowValue.toFixed(2)}</span>
+      </td>
+
+      {/* Gain/Loss */}
+      <td className="px-6 py-4 text-right w-[160px]">
+        <div className="flex flex-col items-end">
+          <span className={`font-mono font-semibold ${isPositive ? 'text-galaxy-cyan' : 'text-galaxy-magenta'}`}>
+            {isPositive ? '+' : ''}${gainLoss.toFixed(2)}
+          </span>
+          <span className={`text-xs font-mono ${isPositive ? 'text-galaxy-cyan/80' : 'text-galaxy-magenta/80'}`}>
+            {isPositive ? '+' : ''}{gainLossPercent.toFixed(2)}%
+          </span>
+        </div>
+      </td>
+    </tr>
+  );
+}
 
 /**
  * PortfolioTable Component
@@ -13,7 +82,19 @@ const PortfolioTable = ({ userId = 1 }) => {
   const [prices, setPrices] = useState({});
   const [loading, setLoading] = useState(true);
   const [totalValue, setTotalValue] = useState(0);
-  const [socketRef, setSocketRef] = useState(null);
+  const [rowPulse, setRowPulse] = useState({});
+  const prevPriceRef = useRef({});
+
+  const calculateGainLoss = (holding) => {
+    const currentPrice = prices[holding.symbol] || 0;
+    const avgPrice = parseFloat(holding.avgPrice);
+    const quantity = parseFloat(holding.quantity);
+
+    const gainLoss = quantity * (currentPrice - avgPrice);
+    const gainLossPercent = avgPrice !== 0 ? (gainLoss / (quantity * avgPrice)) * 100 : 0;
+
+    return { gainLoss, gainLossPercent };
+  };
 
   // Fetch portfolio on mount
   useEffect(() => {
@@ -26,7 +107,6 @@ const PortfolioTable = ({ userId = 1 }) => {
       transports: ['websocket', 'polling'],
       upgrade: true,
     });
-    setSocketRef(socket);
 
     socket.on('connect', () => {
       console.log('✅ Portfolio connected to price feed');
@@ -38,21 +118,34 @@ const PortfolioTable = ({ userId = 1 }) => {
       console.log('❌ Portfolio disconnected from price feed');
     });
 
+    // Subscribe to price updates
+    socket.on('prices:update', (priceUpdate) => {
+      const next = Number(priceUpdate.price);
+      const prev = prevPriceRef.current[priceUpdate.symbol];
+      prevPriceRef.current[priceUpdate.symbol] = next;
+
+      setPrices((p) => ({
+        ...p,
+        [priceUpdate.symbol]: next,
+      }));
+
+      if (typeof prev === 'number' && prev !== next) {
+        const dir = next > prev ? 'up' : 'down';
+        setRowPulse((cur) => ({
+          ...cur,
+          [priceUpdate.symbol]: { dir, ts: Date.now() },
+        }));
+      }
+    });
+
     // Get initial prices
     socket.on('prices:current', (priceData) => {
       const numericPrices = {};
       for (const [symbol, price] of Object.entries(priceData)) {
         numericPrices[symbol] = Number(price);
+        prevPriceRef.current[symbol] = Number(price);
       }
       setPrices((prev) => ({ ...prev, ...numericPrices }));
-    });
-
-    // Subscribe to price updates
-    socket.on('prices:update', (priceUpdate) => {
-      setPrices((prev) => ({
-        ...prev,
-        [priceUpdate.symbol]: Number(priceUpdate.price),
-      }));
     });
 
     // Listen for trade execution events and update portfolio
@@ -91,31 +184,18 @@ const PortfolioTable = ({ userId = 1 }) => {
       socket.off('prices:update');
       socket.off('trade:executed');
       socket.off('portfolio:updated');
+      socket.close();
     };
   }, [userId]);
-
-  // Calculate total value when portfolio or prices change
-  useEffect(() => {
-    const total = portfolio.reduce((sum, holding) => {
-      const currentPrice = prices[holding.symbol] || 0;
-      const value = parseFloat(holding.quantity) * currentPrice;
-      return sum + value;
-    }, 0);
-    setTotalValue(total);
-  }, [portfolio, prices]);
 
   const fetchPortfolio = async () => {
     setLoading(true);
     try {
-      const response = await fetch(
-        `/api/portfolio/${userId}`
-      );
+      const response = await fetch(`/api/portfolio/${userId}`);
 
-      // Check content type
       const contentType = response.headers.get('content-type');
       if (!contentType || !contentType.includes('application/json')) {
         console.error('Invalid response format for portfolio endpoint');
-        setLoading(false);
         return;
       }
 
@@ -130,24 +210,27 @@ const PortfolioTable = ({ userId = 1 }) => {
     }
   };
 
-  const calculateGainLoss = (holding) => {
-    const currentPrice = prices[holding.symbol] || 0;
-    const avgPrice = parseFloat(holding.avgPrice);
-    const quantity = parseFloat(holding.quantity);
+  // Calculate total value when portfolio or prices change
+  useEffect(() => {
+    const total = portfolio.reduce((sum, holding) => {
+      const currentPrice = prices[holding.symbol] || 0;
+      const value = parseFloat(holding.quantity) * currentPrice;
+      return sum + value;
+    }, 0);
+    setTotalValue(total);
+  }, [portfolio, prices]);
 
-    const gainLoss = quantity * (currentPrice - avgPrice);
-    const gainLossPercent = avgPrice !== 0 ? (gainLoss / (quantity * avgPrice)) * 100 : 0;
+  const animatedTotalValue = useAnimatedNumber(totalValue, { durationMs: 500 });
 
-    return { gainLoss, gainLossPercent };
-  };
+  const sortedRows = useMemo(() => {
+    return [...portfolio].sort((a, b) => String(a.symbol).localeCompare(String(b.symbol)));
+  }, [portfolio]);
 
   if (loading) {
     return (
-      <div className="w-full bg-slate-800 rounded-lg p-6 border border-slate-700">
+      <div className="w-full rounded-2xl galaxy-glass border border-white/10 p-6 shadow-glass">
         <div className="flex items-center justify-center h-32">
-          <div className="animate-spin">
-            <div className="w-8 h-8 border-4 border-slate-600 border-t-blue-500 rounded-full"></div>
-          </div>
+          <div className="loader-accretion" />
         </div>
       </div>
     );
@@ -155,149 +238,73 @@ const PortfolioTable = ({ userId = 1 }) => {
 
   if (portfolio.length === 0) {
     return (
-      <div className="w-full bg-slate-800 rounded-lg p-6 border border-slate-700">
-        <h2 className="text-2xl font-bold text-white mb-4">Portfolio</h2>
+      <div className="w-full rounded-2xl galaxy-glass border border-white/10 p-6 shadow-glass">
+        <h2 className="text-2xl font-bold text-white neon-title mb-4">Portfolio</h2>
         <div className="text-center py-8">
-          <p className="text-gray-400 text-lg">No holdings yet</p>
-          <p className="text-gray-500 text-sm mt-2">Start trading to build your portfolio</p>
+          <p className="text-galaxy-muted text-lg">No holdings yet</p>
+          <p className="text-galaxy-muted text-sm mt-2">Start trading to build your portfolio</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="w-full bg-slate-800 rounded-lg border border-slate-700 overflow-hidden">
-      <div className="p-6 border-b border-slate-700">
-        <h2 className="text-2xl font-bold text-white mb-2">Portfolio</h2>
+    <div className="w-full rounded-2xl galaxy-glass border border-white/10 overflow-hidden shadow-glass">
+      <div className="p-6 border-b border-white/10 flex items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold text-white neon-title mb-1">Portfolio</h2>
+          <p className="text-xs text-galaxy-muted">Real-time valuation with ripple glow updates</p>
+        </div>
+        <div className="text-right">
+          <p className="text-xs text-galaxy-muted">Total value</p>
+          <p className="text-xl font-extrabold text-galaxy-cyan neon-number font-mono">
+            ${animatedTotalValue.toFixed(2)}
+          </p>
+        </div>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full">
-          <thead className="bg-slate-700">
+      <div className="overflow-x-auto overflow-y-hidden">
+        <table className="w-full min-w-[980px] table-fixed">
+          <colgroup>
+            <col style={{ width: '140px' }} />
+            <col style={{ width: '170px' }} />
+            <col style={{ width: '140px' }} />
+            <col style={{ width: '140px' }} />
+            <col style={{ width: '160px' }} />
+            <col style={{ width: '160px' }} />
+          </colgroup>
+          <thead className="bg-white/5">
             <tr>
-              <th className="px-6 py-3 text-left text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                Symbol
-              </th>
-              <th className="px-6 py-3 text-right text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                Quantity
-              </th>
-              <th className="px-6 py-3 text-right text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                Avg Price
-              </th>
-              <th className="px-6 py-3 text-right text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                Current Price
-              </th>
-              <th className="px-6 py-3 text-right text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                Total Value
-              </th>
-              <th className="px-6 py-3 text-right text-xs font-semibold text-gray-300 uppercase tracking-wider">
-                Gain/Loss
-              </th>
+              <th className="px-6 py-3 text-left text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Symbol</th>
+              <th className="px-6 py-3 text-right text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Quantity</th>
+              <th className="px-6 py-3 text-right text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Avg Price</th>
+              <th className="px-6 py-3 text-right text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Current</th>
+              <th className="px-6 py-3 text-right text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Value</th>
+              <th className="px-6 py-3 text-right text-xs font-semibold text-galaxy-muted uppercase tracking-wider">P/L</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-700">
-            {portfolio.map((holding) => {
-              const currentPrice = prices[holding.symbol] || 0;
-              const avgPrice = parseFloat(holding.avgPrice);
-              const quantity = parseFloat(holding.quantity);
-              const totalValue = quantity * currentPrice;
-              const { gainLoss, gainLossPercent } = calculateGainLoss(holding);
-              const isPositive = gainLoss >= 0;
+          <tbody className="divide-y divide-white/5">
+            {sortedRows.map((holding) => {
+              const pulse = rowPulse[holding.symbol];
+              const pulseDir = pulse?.dir;
+              const showPulse = Boolean(pulse?.ts && Date.now() - pulse.ts < 700);
 
               return (
-                <tr
+                <PortfolioRow
                   key={holding.id}
-                  className="hover:bg-slate-700/50 transition-colors"
-                >
-                  {/* Symbol */}
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="flex items-center">
-                      <div className={`w-8 h-8 rounded-full ${getCryptoBgColor(holding.symbol)} flex items-center justify-center mr-3`}>
-                        <div className={`${getCryptoColor(holding.symbol)}`}>
-                          {getCryptoIcon(holding.symbol, 16)}
-                        </div>
-                      </div>
-                      <span className="text-white font-semibold">
-                        {holding.symbol}
-                      </span>
-                    </div>
-                  </td>
-
-                  {/* Quantity */}
-                  <td className="px-6 py-4 text-right">
-                    <span className="text-gray-300 font-mono">
-                      {quantity.toFixed(8)}
-                    </span>
-                  </td>
-
-                  {/* Avg Price */}
-                  <td className="px-6 py-4 text-right">
-                    <span className="text-gray-400 font-mono">
-                      ${avgPrice.toFixed(2)}
-                    </span>
-                  </td>
-
-                  {/* Current Price */}
-                  <td className="px-6 py-4 text-right">
-                    <span className="text-gray-300 font-mono font-semibold">
-                      ${currentPrice.toFixed(2)}
-                    </span>
-                  </td>
-
-                  {/* Total Value */}
-                  <td className="px-6 py-4 text-right">
-                    <span className="text-blue-400 font-mono font-semibold">
-                      ${totalValue.toFixed(2)}
-                    </span>
-                  </td>
-
-                  {/* Gain/Loss */}
-                  <td className="px-6 py-4 text-right">
-                    <div className="flex flex-col items-end">
-                      <span
-                        className={`font-mono font-semibold ${
-                          isPositive
-                            ? 'text-emerald-400'
-                            : 'text-red-400'
-                        }`}
-                      >
-                        {isPositive ? '+' : '-'}${Math.abs(gainLoss).toFixed(2)}
-                      </span>
-                      <span
-                        className={`text-xs font-semibold ${
-                          isPositive
-                            ? 'text-emerald-400/70'
-                            : 'text-red-400/70'
-                        }`}
-                      >
-                        ({isPositive ? '+' : '-'}{Math.abs(gainLossPercent).toFixed(2)}%)
-                      </span>
-                    </div>
-                  </td>
-                </tr>
+                  holding={holding}
+                  price={prices[holding.symbol]}
+                  pulseDir={pulseDir}
+                  showPulse={showPulse}
+                  calculateGainLoss={calculateGainLoss}
+                />
               );
             })}
           </tbody>
         </table>
-      </div>
-
-      {/* Summary Row */}
-      <div className="bg-slate-700/50 px-6 py-4 border-t border-slate-700">
-        <div className="flex justify-between items-center">
-          <span className="text-gray-400 font-semibold">
-            Total Holdings: {portfolio.length}
-          </span>
-          <div className="text-right">
-            <div className="text-sm text-gray-400 mb-1">Portfolio Value</div>
-            <div className="text-2xl font-bold text-blue-400">
-              ${totalValue.toFixed(2)}
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   );
 };
 
 export default PortfolioTable;
-

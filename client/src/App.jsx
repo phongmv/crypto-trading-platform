@@ -10,6 +10,7 @@ import AIInsightsTabs from './components/AIInsightsTabs';
 import LoginPage from './pages/LoginPage';
 import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from './utils/cryptoIcons';
 import io from 'socket.io-client';
+import useAnimatedNumber from './components/useAnimatedNumber';
 
 /**
  * Main App Component
@@ -172,48 +173,51 @@ function App() {
     setBalance(0);
   };
 
+  // Animated balance for galaxy-style effect
+  const animatedBalance = useAnimatedNumber(balance, { durationMs: 500 });
+
   // Show login page if not authenticated
   if (!isAuthenticated) {
     return <LoginPage onLoginSuccess={handleLoginSuccess} />;
   }
 
   return (
-    <div className="min-h-screen bg-slate-900 text-gray-100">
+    <div className="galaxy-bg min-h-screen text-galaxy-ink">
       {/* Notification Center */}
       <NotificationCenter userId={userId} />
 
       {/* Header */}
-      <header className="bg-slate-800 border-b border-slate-700 sticky top-0 z-50 w-full">
-        <div className="w-full px-4 sm:px-6 lg:px-8 py-4">
+      <header className="sticky top-0 z-50 w-full">
+        <div className="w-full px-4 sm:px-6 lg:px-8 py-4 galaxy-glass galaxy-warp">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center">
-                <span className="text-white font-bold text-lg">₿</span>
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-galaxy-cyan/30 to-galaxy-magenta/20 border border-white/10 shadow-neon-cyan flex items-center justify-center">
+                <span className="text-white font-bold text-lg neon-title">₿</span>
               </div>
               <div>
-                <h1 className="text-2xl font-bold text-white">CryptoTrade</h1>
-                <p className="text-xs text-gray-400">Professional Trading Dashboard</p>
+                <h1 className="text-2xl font-bold text-white neon-title">CryptoTrade</h1>
+                <p className="text-xs text-galaxy-muted">Professional Paper Trading Dashboard</p>
               </div>
             </div>
 
             <div className="flex items-center gap-4">
               {/* User Email */}
               <div className="hidden sm:block">
-                <p className="text-xs text-gray-400">Logged in as</p>
+                <p className="text-xs text-galaxy-muted">Logged in as</p>
                 <p className="text-sm font-semibold text-white">{user?.email}</p>
               </div>
 
               {/* Connection Status */}
               <div
-                className={`flex items-center gap-2 px-3 py-1 rounded-lg ${
+                className={`flex items-center gap-2 px-3 py-1 rounded-lg border border-white/10 ${
                   isConnected
-                    ? 'bg-emerald-500/20 text-emerald-400'
-                    : 'bg-red-500/20 text-red-400'
+                    ? 'bg-galaxy-cyan/10 text-galaxy-cyan shadow-neon-cyan'
+                    : 'bg-galaxy-magenta/10 text-galaxy-magenta shadow-neon-magenta'
                 }`}
               >
                 <div
                   className={`w-2 h-2 rounded-full ${
-                    isConnected ? 'bg-emerald-400' : 'bg-red-400'
+                    isConnected ? 'bg-galaxy-cyan' : 'bg-galaxy-magenta'
                   }`}
                 ></div>
                 <span className="text-sm font-semibold">
@@ -222,17 +226,17 @@ function App() {
               </div>
 
               {/* User Balance */}
-              <div className="bg-slate-700 rounded-lg px-4 py-2">
-                <p className="text-xs text-gray-400">Balance</p>
-                <p className="text-lg font-bold text-blue-400">
-                  ${balance.toFixed(2)}
+              <div className="px-4 py-2 rounded-xl galaxy-glass border border-white/10">
+                <p className="text-xs text-galaxy-muted">Balance</p>
+                <p className="text-lg font-bold text-galaxy-cyan neon-number">
+                  ${animatedBalance.toFixed(2)}
                 </p>
               </div>
 
               {/* Logout Button */}
               <button
                 onClick={handleLogout}
-                className="px-4 py-2 bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-500/30 rounded-lg font-medium transition-all text-sm"
+                className="px-4 py-2 rounded-xl border border-white/10 bg-gradient-to-r from-galaxy-magenta/20 to-transparent text-galaxy-magenta hover:from-galaxy-magenta/30 transition-all"
               >
                 Logout
               </button>
@@ -248,7 +252,7 @@ function App() {
           {/* Dashboard Grid */}
           <div className="grid grid-cols-1 gap-8">
             {/* Trading Chart - Full Width */}
-            <div className="w-full bg-slate-800 rounded-lg p-4 border border-slate-700">
+            <div className="w-full rounded-2xl galaxy-glass border border-white/10 p-4 shadow-glass galaxy-warp">
               <TradingChart symbol={selectedSymbol} height={400} />
             </div>
 

@@ -1,15 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import SmartSignalCard from './SmartSignalCard';
 import PortfolioHealthCard from './PortfolioHealthCard';
+import GalaxyCard from './GalaxyCard';
 
 function TabButton({ active, onClick, children }) {
   return (
     <button
       onClick={onClick}
-      className={`px-4 py-2 text-sm font-semibold rounded-lg border transition-colors ${
+      className={`px-4 py-2 text-sm font-semibold rounded-xl border transition-all ${
         active
-          ? 'bg-slate-700 border-slate-500 text-white'
-          : 'bg-slate-800 border-slate-700 text-gray-300 hover:bg-slate-700/50'
+          ? 'bg-gradient-to-r from-galaxy-cyan/15 to-galaxy-magenta/10 border-white/15 text-white shadow-neon-cyan'
+          : 'bg-transparent border-white/10 text-galaxy-muted hover:bg-white/5'
       }`}
       type="button"
     >
@@ -31,12 +32,12 @@ export default function AIInsightsTabs({ userId, defaultTab = 'signal' }) {
   const [activeTab, setActiveTab] = useState(initial);
 
   return (
-    <div className="bg-slate-800 rounded-lg border border-slate-700 shadow-lg overflow-hidden">
+    <GalaxyCard className="overflow-hidden">
       {/* Tabs header */}
-      <div className="px-4 sm:px-6 py-4 border-b border-slate-700 flex items-center justify-between gap-3">
+      <div className="px-4 sm:px-6 py-4 border-b border-white/10 flex items-center justify-between gap-3">
         <div>
-          <h3 className="text-lg font-bold text-white">AI Insights</h3>
-          <p className="text-xs text-gray-400 mt-1">Signals and portfolio risk checks</p>
+          <h3 className="text-lg font-bold text-white neon-title">AI Insights</h3>
+          <p className="text-xs text-galaxy-muted mt-1">Signals and portfolio risk checks</p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap justify-end">
@@ -57,7 +58,6 @@ export default function AIInsightsTabs({ userId, defaultTab = 'signal' }) {
         {activeTab === 'signal' && <SmartSignalCard />}
         {activeTab === 'health' && <PortfolioHealthCard userId={userId} />}
       </div>
-    </div>
+    </GalaxyCard>
   );
 }
-
