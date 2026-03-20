@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { apiGet, apiPost } from '../utils/apiHelper';
-import io from 'socket.io-client';
+import { getSocket } from '../utils/socket';
 
 /**
  * OrdersList Component
@@ -16,6 +16,17 @@ const OrdersList = ({ refreshTrigger = 0 }) => {
   useEffect(() => {
     fetchOrders();
   }, [refreshTrigger]);
+
+  useEffect(() => {
+    const socket = getSocket();
+
+    const onOrdersUpdated = () => fetchOrders();
+    socket.on('orders:updated', onOrdersUpdated);
+
+    return () => {
+      socket.off('orders:updated', onOrdersUpdated);
+    };
+  }, []);
 
   const fetchOrders = async () => {
     setLoading(true);
@@ -67,29 +78,7 @@ const OrdersList = ({ refreshTrigger = 0 }) => {
         setOrders((prev) => prev.filter((o) => o.id !== orderId));
         setTimeout(() => setMessage(''), 3000);
 
-        // Push toast notification
-        try {
-          const socket = io('/', {
-            transports: ['websocket', 'polling'],
-            upgrade: true,
-          });
-
-          const qty = Number.parseFloat(orderToCancel.quantity);
-          const tp = Number.parseFloat(orderToCancel.targetPrice);
-
-          socket.emit('order:cancelled', {
-            symbol: orderToCancel.symbol,
-            tradeType: orderToCancel.tradeType,
-            quantity: Number.isFinite(qty) ? qty : 0,
-            targetPrice: Number.isFinite(tp) ? tp : 0,
-            condition: orderToCancel.condition,
-            timestamp: new Date().toLocaleTimeString(),
-          });
-
-          setTimeout(() => socket.close(), 300);
-        } catch (socketError) {
-          console.error('Error emitting cancel notification:', socketError);
-        }
+        // Notification is broadcast from backend via Socket.IO (order:cancelled)
       } else {
         setMessage(data.error || 'Failed to cancel order');
       }

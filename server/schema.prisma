@@ -15,6 +15,7 @@ model User {
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
   Portfolio    Portfolio[]
+  Transaction  Transaction[]
   PendingOrder PendingOrder[]
 }
 
@@ -68,5 +69,32 @@ enum TradeType {
 enum OrderStatus {
   ACTIVE
   FILLED
+  CANCELLED
+}
+
+model Transaction {
+  id        String            @id @default(uuid()) @db.VarChar(36)
+  userId    Int
+  symbol    String
+  type      TradeType
+  orderType OrderType
+  price     Decimal
+  amount    Decimal
+  total     Decimal
+  status    TransactionStatus
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  User      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([symbol])
+  @@index([type])
+  @@index([status])
+  @@index([createdAt])
+}
+
+enum TransactionStatus {
+  COMPLETED
+  PENDING
   CANCELLED
 }

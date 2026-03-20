@@ -1,16 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 
 /**
  * MiniPriceChart Component
- * Displays a sparkline chart showing the last 7 days of price data
+ * Displays a sparkline chart showing real-time price data
  * Chart is green when price goes up and red when price goes down
+ * Updates in real-time as prices change
+ * Uses React.memo to prevent unnecessary re-renders
  */
 const MiniPriceChart = ({ symbol, currentPrice }) => {
   const [priceHistory, setPriceHistory] = useState([]);
   const [change, setChange] = useState(0);
   const [isPositive, setIsPositive] = useState(true);
+  const lastRecordedPriceRef = useRef(null);
+  const lastRecordTimeRef = useRef(null);
 
-  // Initialize price history from localStorage
+  // Initialize price history from localStorage on mount/symbol change
   useEffect(() => {
     const storageKey = `priceHistory_${symbol}`;
     const stored = localStorage.getItem(storageKey);
@@ -19,48 +23,70 @@ const MiniPriceChart = ({ symbol, currentPrice }) => {
       try {
         const history = JSON.parse(stored);
         setPriceHistory(history);
+        if (history.length > 0) {
+          lastRecordedPriceRef.current = history[history.length - 1];
+        }
       } catch (e) {
         setPriceHistory([currentPrice]);
+        lastRecordedPriceRef.current = currentPrice;
       }
     } else {
       setPriceHistory([currentPrice]);
+      lastRecordedPriceRef.current = currentPrice;
     }
+
+    lastRecordTimeRef.current = Date.now();
   }, [symbol]);
 
-  // Update price history with current price
+  // Update price history with current price in real-time
   useEffect(() => {
     if (currentPrice <= 0) return;
 
-    const storageKey = `priceHistory_${symbol}`;
-    let history = [...priceHistory];
+    const now = Date.now();
 
-    // Add new price
-    history.push(currentPrice);
+    // Only add price if it's different from the last recorded price OR if enough time has passed (500ms)
+    // This prevents duplicate entries while still capturing all real price changes
+    if (lastRecordedPriceRef.current !== currentPrice || (lastRecordTimeRef.current && now - lastRecordTimeRef.current >= 500)) {
+      const storageKey = `priceHistory_${symbol}`;
 
-    // Keep only last 7 days of data (assuming 1 price per minute, 60*24*7 = 10,080 points)
-    // For demo, we'll limit to 168 points (one per hour for 7 days)
-    const maxPoints = 168;
-    if (history.length > maxPoints) {
-      history = history.slice(-maxPoints);
+      setPriceHistory((prevHistory) => {
+        let history = [...prevHistory];
+
+        // Add new price only if it's different
+        if (history.length === 0 || history[history.length - 1] !== currentPrice) {
+          history.push(currentPrice);
+
+          // Keep only last 60 data points (real-time responsive chart)
+          const maxPoints = 60;
+          if (history.length > maxPoints) {
+            history = history.slice(-maxPoints);
+          }
+
+          // Calculate change from oldest to newest
+          if (history.length > 1) {
+            const oldPrice = history[0];
+            const newPrice = history[history.length - 1];
+            const percentChange = ((newPrice - oldPrice) / oldPrice) * 100;
+            setChange(percentChange);
+            setIsPositive(percentChange >= 0);
+          }
+
+          // Save to localStorage
+          localStorage.setItem(storageKey, JSON.stringify(history));
+
+          return history;
+        }
+
+        return history;
+      });
+
+      lastRecordedPriceRef.current = currentPrice;
+      lastRecordTimeRef.current = now;
     }
-
-    setPriceHistory(history);
-
-    // Calculate change
-    if (history.length > 1) {
-      const oldPrice = history[0];
-      const newPrice = history[history.length - 1];
-      const percentChange = ((newPrice - oldPrice) / oldPrice) * 100;
-      setChange(percentChange);
-      setIsPositive(percentChange >= 0);
-    }
-
-    // Save to localStorage
-    localStorage.setItem(storageKey, JSON.stringify(history));
-  }, [currentPrice]);
+  }, [currentPrice, symbol]);
 
   // Create SVG sparkline
-  const createSparkline = () => {
+  const sparklineElement = useMemo(() => {
     if (priceHistory.length < 2) {
       return null;
     }
@@ -107,11 +133,11 @@ const MiniPriceChart = ({ symbol, currentPrice }) => {
         />
       </svg>
     );
-  };
+  }, [priceHistory, isPositive]);
 
   return (
     <div className="w-full">
-      {createSparkline()}
+      {sparklineElement}
       {priceHistory.length > 1 && (
         <div className={`text-xs font-semibold mt-1 ${isPositive ? 'text-emerald-400' : 'text-red-400'}`}>
           {isPositive ? '▲' : '▼'} {Math.abs(change).toFixed(2)}%
@@ -121,5 +147,5 @@ const MiniPriceChart = ({ symbol, currentPrice }) => {
   );
 };
 
-export default MiniPriceChart;
+export default React.memo(MiniPriceChart);
 

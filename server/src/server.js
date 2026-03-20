@@ -273,6 +273,24 @@ app.post(
       portfolio: updatedPortfolio,
     });
 
+    // Emit transaction creation event for real-time Transaction History
+    if (result?.transactionId) {
+      io.emit('transaction:created', {
+        userId: parsedUserId,
+        transaction: {
+          id: result.transactionId,
+          symbol: result.symbol,
+          type: result.type,
+          orderType: 'MARKET',
+          price: result.price,
+          amount: result.quantity,
+          total: result.total,
+          status: 'COMPLETED',
+          createdAt: result.createdAt,
+        },
+      });
+    }
+
     res.status(201).json({ success: true, data: result });
   })
 );
@@ -303,6 +321,24 @@ app.post(
       ...result,
     });
 
+    // Emit transaction creation event for real-time Transaction History
+    if (result?.transactionId) {
+      io.emit('transaction:created', {
+        userId: parsedUserId,
+        transaction: {
+          id: result.transactionId,
+          symbol: result.symbol,
+          type: result.type,
+          orderType: 'MARKET',
+          price: result.price,
+          amount: result.quantity,
+          total: result.total,
+          status: 'COMPLETED',
+          createdAt: result.createdAt || new Date().toISOString(),
+        },
+      });
+    }
+
     res.json({ success: true, data: result });
   })
 );
@@ -320,7 +356,15 @@ app.post(
 
     const order = await orderService.cancelOrder(orderId, userId);
 
-    io.emit('order:cancelled', { orderId: order.id, symbol: order.symbol });
+    io.emit('order:cancelled', {
+      orderId: order.id,
+      symbol: order.symbol,
+      tradeType: order.tradeType,
+      quantity: order.quantity?.toString?.() ?? String(order.quantity ?? ''),
+      targetPrice: order.targetPrice?.toString?.() ?? String(order.targetPrice ?? ''),
+      condition: order.condition,
+      timestamp: new Date().toLocaleTimeString(),
+    });
 
     res.json({ success: true, data: order });
   })
@@ -403,7 +447,7 @@ app.get('/api/debug/db-check', asyncHandler(async (req, res) => {
       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'PendingOrder'
     `;
 
-    const tableExists = result[0].count > 0;
+    const tableExists = (result?.[0]?.count || 0) > 0;
 
     // Try to count orders
     let orderCount = 0;
@@ -496,6 +540,29 @@ app.put(
   })
 );
 
+/**
+ * GET /api/transactions
+ * Fetch all transactions for the logged-in user
+ * Query: page (1..), limit (10..20), symbol (optional), type (BUY/SELL optional)
+ */
+app.get(
+  '/api/transactions',
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const userId = parseInt(req.user.id);
+    const { page, limit, symbol, type } = req.query;
+
+    const result = await tradeService.getTransactionsPaginated(userId, {
+      page,
+      limit,
+      symbol,
+      type,
+    });
+
+    res.json({ success: true, data: result });
+  })
+);
+
 // Socket.io connections
 io.on('connection', (socket) => {
   console.log(`🔗 User connected: ${socket.id}`);
@@ -504,13 +571,6 @@ io.on('connection', (socket) => {
    * Send current prices to client
    */
   socket.emit('prices:current', priceService.getAllPrices());
-
-  /**
-   * Subscribe client to price updates
-   */
-  const unsubscribe = priceService.subscribe((priceUpdate) => {
-    socket.emit('prices:update', priceUpdate);
-  });
 
   /**
    * Handle client request for prices (e.g., after WiFi reconnect)
@@ -522,8 +582,16 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', () => {
     console.log(`🔌 User disconnected: ${socket.id}`);
-    unsubscribe();
   });
+});
+
+/**
+ * Subscribe to price updates from PriceService
+ * Broadcast all price updates to all connected Socket.IO clients in real-time
+ */
+priceService.subscribe((priceUpdate) => {
+  // Broadcast to ALL connected clients
+  io.emit('prices:update', priceUpdate);
 });
 
 // 404 handler for undefined routes

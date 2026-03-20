@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import io from 'socket.io-client';
+import { getSocket } from '../utils/socket';
 import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from '../utils/cryptoIcons';
 import useAnimatedNumber from './useAnimatedNumber';
 
@@ -107,10 +107,7 @@ const PortfolioTable = ({ userId = 1 }) => {
 
   // Connect to Socket.io for real-time prices and trade updates
   useEffect(() => {
-    const socket = io('/', {
-      transports: ['websocket', 'polling'],
-      upgrade: true,
-    });
+    const socket = getSocket();
 
     socket.on('connect', () => {
       console.log('✅ Portfolio connected to price feed');
@@ -188,7 +185,6 @@ const PortfolioTable = ({ userId = 1 }) => {
       socket.off('prices:update');
       socket.off('trade:executed');
       socket.off('portfolio:updated');
-      socket.close();
     };
   }, [userId]);
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import io from 'socket.io-client';
+import { getSocket } from '../utils/socket';
 
 /**
  * NotificationCenter Component
@@ -27,13 +27,9 @@ const NotificationCenter = () => {
   }, []);
 
   useEffect(() => {
-    const socket = io('/', {
-      transports: ['websocket', 'polling'],
-      upgrade: true,
-    });
+    const socket = getSocket();
 
-    // Listen for auto-executed order events
-    socket.on('order:executed', (orderData) => {
+    const onOrderExecuted = (orderData) => {
       // Create notification object
       const notification = {
         id: Date.now(),
@@ -77,10 +73,9 @@ const NotificationCenter = () => {
 
       // Log for debugging
       console.log('🔔 Order executed notification:', notification);
-    });
+    };
 
-    // Listen for manual trade execution events
-    socket.on('trade:executed', (tradeData) => {
+    const onTradeExecuted = (tradeData) => {
       // Create notification object for manual trade
       const notification = {
         id: Date.now(),
@@ -123,10 +118,9 @@ const NotificationCenter = () => {
 
       // Log for debugging
       console.log('🔔 Trade executed notification:', notification);
-    });
+    };
 
-    // Listen for manual order creation events
-    socket.on('order:created:notify', (orderData) => {
+    const onOrderCreatedNotify = (orderData) => {
       // Create notification object for order creation
       const notification = {
         id: Date.now(),
@@ -170,36 +164,16 @@ const NotificationCenter = () => {
 
       // Log for debugging
       console.log('🔔 Order created notification:', notification);
-    });
+    };
 
-    // Listen for cancelled order events
-    socket.on('order:cancelled', (orderData) => {
-      const notification = {
-        id: Date.now(),
-        type: 'order_cancelled',
-        symbol: orderData.symbol,
-        tradeType: orderData.tradeType,
-        quantity: orderData.quantity,
-        targetPrice: orderData.targetPrice,
-        condition: orderData.condition,
-        timestamp: orderData.timestamp || new Date().toLocaleTimeString(),
-      };
-
-      setNotifications((prev) => [notification, ...prev]);
-
-      // Auto-remove after 5 seconds
-      setTimeout(() => {
-        setNotifications((prev) => prev.filter((n) => n.id !== notification.id));
-      }, 5000);
-
-      console.log('🔔 Order cancelled notification:', notification);
-    });
+    socket.on('order:executed', onOrderExecuted);
+    socket.on('trade:executed', onTradeExecuted);
+    socket.on('order:created:notify', onOrderCreatedNotify);
 
     return () => {
-      socket.off('order:executed');
-      socket.off('trade:executed');
-      socket.off('order:created:notify');
-      socket.off('order:cancelled');
+      socket.off('order:executed', onOrderExecuted);
+      socket.off('trade:executed', onTradeExecuted);
+      socket.off('order:created:notify', onOrderCreatedNotify);
     };
   }, [pushEnabled]);
 
@@ -217,45 +191,36 @@ const NotificationCenter = () => {
  * Individual notification card for order/trade execution
  */
 const OrderExecutionNotification = ({ notification }) => {
-  const isCancelled = notification.type === 'order_cancelled';
   const isBuy = notification.tradeType === 'BUY';
   const isCreated = notification.type === 'order_created';
 
-  const tone = isCancelled ? 'cancelled' : isCreated ? 'created' : isBuy ? 'buy' : 'sell';
+  const tone = isCreated ? 'created' : isBuy ? 'buy' : 'sell';
 
   const toneStyles =
-    tone === 'cancelled'
+    tone === 'created'
       ? {
-          outer: 'bg-galaxy-magenta/8 border-white/10',
-          accent: 'text-galaxy-magenta',
-          icon: 'bg-galaxy-magenta/15 border-white/10 shadow-neon-magenta',
+          outer: 'bg-white/5 border-white/10',
+          accent: 'text-galaxy-cyan',
+          icon: 'bg-galaxy-cyan/15 border-white/10 shadow-neon-cyan',
         }
-      : tone === 'created'
+      : tone === 'buy'
         ? {
-            outer: 'bg-white/5 border-white/10',
+            outer: 'bg-galaxy-cyan/8 border-white/10',
             accent: 'text-galaxy-cyan',
             icon: 'bg-galaxy-cyan/15 border-white/10 shadow-neon-cyan',
           }
-        : tone === 'buy'
-          ? {
-              outer: 'bg-galaxy-cyan/8 border-white/10',
-              accent: 'text-galaxy-cyan',
-              icon: 'bg-galaxy-cyan/15 border-white/10 shadow-neon-cyan',
-            }
-          : {
-              outer: 'bg-galaxy-magenta/8 border-white/10',
-              accent: 'text-galaxy-magenta',
-              icon: 'bg-galaxy-magenta/15 border-white/10 shadow-neon-magenta',
-            };
+        : {
+            outer: 'bg-galaxy-magenta/8 border-white/10',
+            accent: 'text-galaxy-magenta',
+            icon: 'bg-galaxy-magenta/15 border-white/10 shadow-neon-magenta',
+          };
 
   const typeLabel =
     notification.type === 'order_executed'
       ? 'Order'
       : notification.type === 'order_created'
         ? 'Order Created'
-        : notification.type === 'order_cancelled'
-          ? 'Order Cancelled'
-          : 'Trade';
+        : 'Trade';
 
   const priceRaw = notification.targetPrice ?? notification.price;
   const qtyRaw = notification.quantity;
@@ -280,11 +245,7 @@ const OrderExecutionNotification = ({ notification }) => {
       <div className="flex items-start justify-between mb-2">
         <div className="flex items-center gap-2">
           <div className={`${toneStyles.icon} border rounded-full p-2`}>
-            {isCancelled ? (
-              <svg className="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.536-10.95a1 1 0 010 1.414L11.414 10l2.122 2.122a1 1 0 01-1.414 1.414L10 11.414l-2.122 2.122a1 1 0 01-1.414-1.414L8.586 10 6.464 7.879a1 1 0 011.414-1.414L10 8.586l2.122-2.122a1 1 0 011.414 0z" clipRule="evenodd" />
-              </svg>
-            ) : isCreated ? (
+            {isCreated ? (
               <svg className="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-8.707a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
               </svg>
@@ -300,16 +261,12 @@ const OrderExecutionNotification = ({ notification }) => {
           </div>
           <div>
             <h3 className="font-bold text-sm text-white neon-title">
-              {isCancelled
-                ? `✖ Order Cancelled`
-                : isCreated
-                  ? '🎯 Order Created'
-                  : `${isBuy ? 'Buy' : 'Sell'} ${typeLabel} Executed`}
+              {isCreated ? '🎯 Order Created' : `${isBuy ? 'Buy' : 'Sell'} ${typeLabel} Executed`}
             </h3>
             <p className="text-xs text-galaxy-muted">{notification.timestamp}</p>
           </div>
         </div>
-        <div className={`text-lg font-bold ${toneStyles.accent}`}>{isCancelled ? '×' : '✓'}</div>
+        <div className={`text-lg font-bold ${toneStyles.accent}`}>✓</div>
       </div>
 
       {/* Details */}
@@ -319,29 +276,14 @@ const OrderExecutionNotification = ({ notification }) => {
           <span className="font-semibold text-white">{notification.symbol}</span>
         </div>
 
-        {isCancelled ? (
-          <>
-            <div className="flex justify-between">
-              <span className="text-galaxy-muted">Quantity:</span>
-              <span className="font-mono tabular-nums text-white">{safeQty.toFixed(8)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-galaxy-muted">Target price:</span>
-              <span className={`font-mono tabular-nums font-semibold ${toneStyles.accent}`}>${safePrice.toFixed(2)}</span>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="flex justify-between">
-              <span className="text-galaxy-muted">Quantity:</span>
-              <span className="font-mono tabular-nums text-white">{safeQty.toFixed(8)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-galaxy-muted">Price{condition}:</span>
-              <span className={`font-mono tabular-nums font-semibold ${toneStyles.accent}`}>${safePrice.toFixed(2)}</span>
-            </div>
-          </>
-        )}
+        <div className="flex justify-between">
+          <span className="text-galaxy-muted">Quantity:</span>
+          <span className="font-mono tabular-nums text-white">{safeQty.toFixed(8)}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-galaxy-muted">Price{condition}:</span>
+          <span className={`font-mono tabular-nums font-semibold ${toneStyles.accent}`}>${safePrice.toFixed(2)}</span>
+        </div>
       </div>
     </div>
   );

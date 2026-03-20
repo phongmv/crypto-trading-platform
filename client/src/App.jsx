@@ -5,12 +5,12 @@ import OrderForm from './components/OrderForm';
 import PortfolioTable from './components/PortfolioTable';
 import OrdersList from './components/OrdersList';
 import NotificationCenter from './components/NotificationCenter';
-import MiniPriceChart from './components/MiniPriceChart';
 import AIInsightsTabs from './components/AIInsightsTabs';
+import LivePricesTicker from './components/LivePricesTicker';
 import LoginPage from './pages/LoginPage';
-import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from './utils/cryptoIcons';
-import io from 'socket.io-client';
+import { getSocket } from './utils/socket';
 import useAnimatedNumber from './components/useAnimatedNumber';
+import TransactionHistory from './components/TransactionHistory';
 
 /**
  * Main App Component
@@ -23,8 +23,6 @@ function App() {
   const [userId, setUserId] = useState(null);
   const [balance, setBalance] = useState(0);
   const [selectedSymbol, setSelectedSymbol] = useState('BTC');
-  const [isConnected, setIsConnected] = useState(false);
-  const [prices, setPrices] = useState({ BTC: 0, ETH: 0, SOL: 0, XRP: 0, ADA: 0, DOGE: 0, MATIC: 0, LINK: 0 });
   const [isTradeModalOpen, setIsTradeModalOpen] = useState(false);
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
   const [ordersRefreshTrigger, setOrdersRefreshTrigger] = useState(0);
@@ -55,81 +53,48 @@ function App() {
     }
   }, [userId]);
 
-  // Connect to real-time updates
+
+  // Setup user-specific listeners (depends on userId)
   useEffect(() => {
-    const socket = io('/', {
-      transports: ['websocket', 'polling'],
-      upgrade: true,
-    });
+    if (!userId) return;
 
-    socket.on('connect', () => {
-      setIsConnected(true);
-      console.log('✅ Connected to server');
-      // Request current prices on reconnect
-      socket.emit('request:prices');
-    });
+    const socket = getSocket();
 
-    socket.on('disconnect', () => {
-      setIsConnected(false);
-      console.log('❌ Disconnected from server');
-    });
-
-    socket.on('prices:current', (priceData) => {
-      const numericPrices = {};
-      for (const [symbol, price] of Object.entries(priceData)) {
-        numericPrices[symbol] = Number(price);
-      }
-      setPrices(numericPrices);
-    });
-
-    socket.on('prices:update', (priceUpdate) => {
-      setPrices((prev) => ({
-        ...prev,
-        [priceUpdate.symbol]: Number(priceUpdate.price),
-      }));
-    });
-
-    socket.on('trade:executed', (tradeData) => {
+    const handleTradeExecuted = (tradeData) => {
       if (tradeData.userId === userId) {
         fetchBalance();
-        console.log('✅ Trade executed:', tradeData);
       }
-    });
+    };
 
-    socket.on('portfolio:updated', (portfolioData) => {
-      // If this portfolio update is for the current user, update balance
+    const handlePortfolioUpdated = (portfolioData) => {
       if (portfolioData.userId === userId) {
         setBalance(parseFloat(portfolioData.balance));
         setOrdersRefreshTrigger((prev) => prev + 1);
-        console.log('✅ Portfolio updated from auto-executed order:', portfolioData);
       }
-    });
+    };
 
-    socket.on('order:executed', (orderData) => {
-      // Refresh active orders list when an order is executed
+    const handleOrderExecuted = () => {
       setOrdersRefreshTrigger((prev) => prev + 1);
-      console.log('✅ Order executed:', orderData);
-    });
+    };
 
-    socket.on('orders:updated', (payload) => {
-      // Refresh active orders list
+    const handleOrdersUpdated = () => {
       setOrdersRefreshTrigger((prev) => prev + 1);
-      // Refresh balance in case an auto trade was executed for this user
-      if (userId) fetchBalance();
-      console.log('📌 Orders updated:', payload);
-    });
+      fetchBalance();
+    };
+
+    socket.on('trade:executed', handleTradeExecuted);
+    socket.on('portfolio:updated', handlePortfolioUpdated);
+    socket.on('order:executed', handleOrderExecuted);
+    socket.on('orders:updated', handleOrdersUpdated);
 
     return () => {
-      socket.off('connect');
-      socket.off('disconnect');
-      socket.off('prices:current');
-      socket.off('prices:update');
-      socket.off('trade:executed');
-      socket.off('portfolio:updated');
-      socket.off('order:executed');
-      socket.off('orders:updated');
+      socket.off('trade:executed', handleTradeExecuted);
+      socket.off('portfolio:updated', handlePortfolioUpdated);
+      socket.off('order:executed', handleOrderExecuted);
+      socket.off('orders:updated', handleOrdersUpdated);
     };
   }, [userId]);
+
 
   const fetchBalance = async () => {
     try {
@@ -207,23 +172,6 @@ function App() {
                 <p className="text-sm font-semibold text-white">{user?.email}</p>
               </div>
 
-              {/* Connection Status */}
-              <div
-                className={`flex items-center gap-2 px-3 py-1 rounded-lg border border-white/10 ${
-                  isConnected
-                    ? 'bg-galaxy-cyan/10 text-galaxy-cyan shadow-neon-cyan'
-                    : 'bg-galaxy-magenta/10 text-galaxy-magenta shadow-neon-magenta'
-                }`}
-              >
-                <div
-                  className={`w-2 h-2 rounded-full ${
-                    isConnected ? 'bg-galaxy-cyan' : 'bg-galaxy-magenta'
-                  }`}
-                ></div>
-                <span className="text-sm font-semibold">
-                  {isConnected ? 'Connected' : 'Offline'}
-                </span>
-              </div>
 
               {/* User Balance */}
               <div className="px-4 py-2 rounded-xl galaxy-glass border border-white/10">
@@ -280,48 +228,18 @@ function App() {
 
             {/* Active Orders */}
             <OrdersList refreshTrigger={ordersRefreshTrigger} />
+
+            {/* Transaction History */}
+            <TransactionHistory refreshKey={ordersRefreshTrigger} />
           </div>
         </div>
 
         {/* Right Sidebar - Sticky Live Price Ticker with Internal Scrolling */}
         <div className="hidden lg:block w-72 sticky top-20 h-[calc(100vh-120px)] z-30">
-          <div className="rounded-2xl galaxy-glass border border-white/10 overflow-hidden flex flex-col h-full shadow-glass">
-            {/* Header - Fixed */}
-            <div className="bg-white/5 px-4 py-3 border-b border-white/10 flex-shrink-0">
-              <h3 className="text-sm font-bold text-white neon-title">Live Prices</h3>
-              <p className="text-xs text-galaxy-muted mt-1">Click to select</p>
-            </div>
-
-            {/* Price List - Scrollable */}
-            <div className="space-y-2 p-3 overflow-y-auto flex-1">
-              {Object.entries(prices).map(([symbol, price]) => (
-                <button
-                  key={symbol}
-                  onClick={() => setSelectedSymbol(symbol)}
-                  className={`w-full p-3 rounded-xl border transition-all text-left flex-shrink-0 ${
-                    selectedSymbol === symbol
-                      ? 'bg-white/5 border-galaxy-cyan/50 shadow-neon-cyan'
-                      : 'bg-white/5 border-white/10 hover:border-white/20 hover:bg-galaxy-surface/40'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 mb-2">
-                    <div className={`w-6 h-6 rounded-full ${getCryptoBgColor(symbol)} flex items-center justify-center flex-shrink-0 border border-white/10`}>
-                      <div className={`${getCryptoColor(symbol)} text-xs`}>
-                        {getCryptoIcon(symbol, 14)}
-                      </div>
-                    </div>
-                    <span className="text-sm font-semibold text-gray-200">{symbol}</span>
-                  </div>
-                  <div className={`text-lg font-bold ${getCryptoColor(symbol)} mb-2 font-mono tabular-nums`}>
-                    ${parseFloat(price).toFixed(2)}
-                  </div>
-                  <div className={`${getCryptoColor(symbol)}`}>
-                    <MiniPriceChart symbol={symbol} currentPrice={parseFloat(price)} />
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
+          <LivePricesTicker
+            selectedSymbol={selectedSymbol}
+            onSelectSymbol={setSelectedSymbol}
+          />
         </div>
       </main>
 

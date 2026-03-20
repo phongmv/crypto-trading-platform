@@ -19,13 +19,56 @@ class PriceService {
     this.reconnectInterval = 5000;
     this.reconnectAttempts = 0;
     this.maxReconnectAttempts = 5;
+    this.restRefreshTimer = null;
   }
 
   /**
    * Start the Binance WebSocket connection
    */
   start() {
+    // Seed initial prices so UI doesn't show all zeros
+    this.seedFromRest().catch(() => {});
+
+    // Periodic REST refresh to ensure continuous realtime updates
+    // This acts as a fallback if Binance WS is blocked/silent and provides
+    // a minimum update frequency even if WS isn't delivering ticks
+    this.restRefreshTimer = setInterval(() => {
+      this.seedFromRest().catch(() => {});
+    }, 2000); // Every 2 seconds for more frequent updates
+
     this.connect();
+  }
+
+  async seedFromRest() {
+    try {
+      const symbols = ['BTCUSDT','ETHUSDT','SOLUSDT','XRPUSDT','ADAUSDT','DOGEUSDT','MATICUSDT','LINKUSDT'];
+      const url = `https://api.binance.com/api/v3/ticker/price?symbols=${encodeURIComponent(JSON.stringify(symbols))}`;
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const arr = await res.json();
+
+      const symbolMap = {
+        BTCUSDT: 'BTC',
+        ETHUSDT: 'ETH',
+        SOLUSDT: 'SOL',
+        XRPUSDT: 'XRP',
+        ADAUSDT: 'ADA',
+        DOGEUSDT: 'DOGE',
+        MATICUSDT: 'MATIC',
+        LINKUSDT: 'LINK',
+      };
+
+      for (const item of Array.isArray(arr) ? arr : []) {
+        const mapped = symbolMap[item.symbol];
+        if (!mapped) continue;
+        const price = new Decimal(String(item.price));
+        if (price.lte(0)) continue;
+        this.prices[mapped] = price;
+        this.notifySubscribers({ symbol: mapped, price: price.toString() });
+      }
+    } catch (e) {
+      // silent
+    }
   }
 
   /**
@@ -148,6 +191,8 @@ class PriceService {
    * Notify all subscribers of price updates
    */
   notifySubscribers(priceUpdate) {
+    console.log(`📊 Broadcasting ${priceUpdate.symbol}: $${priceUpdate.price}`);
+
     this.subscribers.forEach((callback) => {
       try {
         callback(priceUpdate);
@@ -180,8 +225,11 @@ class PriceService {
     if (this.ws) {
       this.ws.close();
     }
+    if (this.restRefreshTimer) {
+      clearInterval(this.restRefreshTimer);
+      this.restRefreshTimer = null;
+    }
   }
 }
 
 export default new PriceService();
-

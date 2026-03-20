@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import io from 'socket.io-client';
+import { getSocket } from '../utils/socket';
 import { getCryptoIcon, getCryptoColor } from '../utils/cryptoIcons';
 
 /**
@@ -65,10 +65,7 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
 
   // Connect to Socket.io for real-time prices
   useEffect(() => {
-    const socket = io('/', {
-      transports: ['websocket', 'polling'],
-      upgrade: true,
-    });
+    const socket = getSocket();
 
     socket.on('prices:update', (priceUpdate) => {
       if (priceUpdate.symbol === symbol) {
@@ -78,7 +75,6 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
 
     return () => {
       socket.off('prices:update');
-      socket.close();
     };
   }, [symbol]);
 
@@ -160,7 +156,7 @@ const TradeForm = ({ userId = 1, onTradeSuccess = null }) => {
       if (response.ok) {
         setMessage({
           type: 'success',
-          text: `${type} order executed! Transaction ID: ${data.data.transactionId}`,
+          text: `${type} order executed!`,
         });
         setAmount('');
         if (onTradeSuccess) onTradeSuccess(data.data);

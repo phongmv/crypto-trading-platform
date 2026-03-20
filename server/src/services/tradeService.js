@@ -60,15 +60,29 @@ class TradeService {
             });
           }
 
+          const txn = await tx.transaction.create({
+            data: {
+              userId,
+              symbol,
+              type: 'BUY',
+              orderType: 'MARKET',
+              price: orderPrice,
+              amount: orderQuantity,
+              total: totalCost,
+              status: 'COMPLETED',
+            },
+          });
+
           return {
             success: true,
+            transactionId: txn.id,
             type: 'BUY',
             symbol,
             quantity: orderQuantity.toString(),
             price: orderPrice.toString(),
             total: totalCost.toString(),
             newBalance: newBalance.toString(),
-            createdAt: new Date().toISOString(),
+            createdAt: txn.createdAt,
           };
         }
 
@@ -93,15 +107,29 @@ class TradeService {
             await tx.portfolio.update({ where: { id: portfolio.id }, data: { quantity: newQuantity } });
           }
 
+          const txn = await tx.transaction.create({
+            data: {
+              userId,
+              symbol,
+              type: 'SELL',
+              orderType: 'MARKET',
+              price: orderPrice,
+              amount: orderQuantity,
+              total: proceeds,
+              status: 'COMPLETED',
+            },
+          });
+
           return {
             success: true,
+            transactionId: txn.id,
             type: 'SELL',
             symbol,
             quantity: orderQuantity.toString(),
             price: orderPrice.toString(),
             total: proceeds.toString(),
             newBalance: newBalance.toString(),
-            createdAt: new Date().toISOString(),
+            createdAt: txn.createdAt,
           };
         }
 
@@ -160,8 +188,22 @@ class TradeService {
             });
           }
 
+          const txn = await tx.transaction.create({
+            data: {
+              userId,
+              symbol,
+              type: 'BUY',
+              orderType: 'MARKET',
+              price: orderPrice,
+              amount: orderAmount,
+              total: totalCost,
+              status: 'COMPLETED',
+            },
+          });
+
           return {
             success: true,
+            transactionId: txn.id,
             type: 'BUY',
             symbol,
             quantity: orderAmount.toString(),
@@ -192,8 +234,22 @@ class TradeService {
             await tx.portfolio.update({ where: { id: portfolio.id }, data: { quantity: newQuantity } });
           }
 
+          const txn = await tx.transaction.create({
+            data: {
+              userId,
+              symbol,
+              type: 'SELL',
+              orderType: 'MARKET',
+              price: orderPrice,
+              amount: orderAmount,
+              total: proceeds,
+              status: 'COMPLETED',
+            },
+          });
+
           return {
             success: true,
+            transactionId: txn.id,
             type: 'SELL',
             symbol,
             quantity: orderAmount.toString(),
@@ -247,6 +303,50 @@ class TradeService {
       console.error('Error getting balance:', error.message);
       throw error;
     }
+  }
+
+  /**
+   * Paginated transactions for Transaction History UI
+   */
+  async getTransactionsPaginated(userId, options = {}) {
+    const page = Math.max(1, Number.parseInt(options.page || 1));
+    const limitRaw = Number.parseInt(options.limit || 10);
+    const limit = Math.min(20, Math.max(10, limitRaw));
+    const skip = (page - 1) * limit;
+
+    const where = {
+      userId,
+      ...(options.symbol ? { symbol: String(options.symbol) } : {}),
+      ...(options.type ? { type: String(options.type) } : {}),
+    };
+
+    const [totalCount, rows] = await prisma.$transaction([
+      prisma.transaction.count({ where }),
+      prisma.transaction.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit,
+      }),
+    ]);
+
+    return {
+      page,
+      limit,
+      totalCount,
+      totalPages: Math.max(1, Math.ceil(totalCount / limit)),
+      data: rows.map((t) => ({
+        id: t.id,
+        symbol: t.symbol,
+        type: t.type,
+        orderType: t.orderType,
+        price: new Decimal(t.price.toString()).toString(),
+        amount: new Decimal(t.amount.toString()).toString(),
+        total: new Decimal(t.total.toString()).toString(),
+        status: t.status,
+        createdAt: t.createdAt,
+      })),
+    };
   }
 }
 

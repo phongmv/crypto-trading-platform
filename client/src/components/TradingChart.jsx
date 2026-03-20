@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createChart } from 'lightweight-charts';
-import io from 'socket.io-client';
 import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from '../utils/cryptoIcons';
+import { getSocket } from '../utils/socket';
 
 /**
  * TradingChart Component
@@ -65,215 +65,166 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
   // Helper function to create series based on chart mode
   const createSeries = (chart, colors) => {
     let series;
+
     if (chartMode === 'line') {
       series = chart.addLineSeries({
         color: colors.lineColor,
         lineWidth: 2,
       });
-    } else if (chartMode === 'area') {
+    } else {
+      // area
       series = chart.addAreaSeries({
         lineColor: colors.lineColor,
         topColor: colors.areaColor,
-        bottomColor: colors.background,
+        bottomColor: 'rgba(10, 10, 18, 0.0)',
         lineWidth: 2,
       });
     }
 
     seriesRef.current = series;
+    return series;
   };
 
   const updateChart = (price) => {
-    if (!seriesRef.current) return;
+    const series = seriesRef.current;
+    if (!series) return;
 
     const numPrice = Number(price);
-    if (isNaN(numPrice)) {
-      console.error('Invalid price received:', price);
-      return;
-    }
+    if (!Number.isFinite(numPrice)) return;
 
     const now = Math.floor(Date.now() / 1000);
 
-    // Get data for current symbol
+    // Ensure per-symbol store exists
+    if (!priceDataRef.current[symbol]) priceDataRef.current[symbol] = [];
     const symbolData = priceDataRef.current[symbol];
-    const lastDataPoint = symbolData[symbolData.length - 1];
 
-    if (lastDataPoint && lastDataPoint.time === now) {
-      // Update the last data point instead of adding a new one
-      const updatedData = {
-        time: now,
-        value: numPrice,
-      };
+    const last = symbolData[symbolData.length - 1];
+    const newPoint = { time: now, value: numPrice };
 
-      symbolData[symbolData.length - 1] = updatedData;
-      seriesRef.current.update(updatedData);
+    if (last && last.time === now) {
+      symbolData[symbolData.length - 1] = newPoint;
     } else {
-      // Add new data point
-      const newData = {
-        time: now,
-        value: numPrice,
-      };
-
-      // Keep last 100 data points
-      if (symbolData.length >= 100) {
-        symbolData.shift();
-      }
-      symbolData.push(newData);
-      seriesRef.current.update(newData);
+      if (symbolData.length >= 200) symbolData.shift();
+      symbolData.push(newPoint);
     }
+
+    series.update(newPoint);
   };
 
-  // Initialize chart only once when symbol changes
+  // Initialize chart when symbol/height changes
   useEffect(() => {
     if (!containerRef.current) return;
 
+    // Cleanup any previous chart instance before creating a new one
+    if (chartRef.current) {
+      try {
+        chartRef.current.remove();
+      } catch (_) {
+        // ignore
+      }
+      chartRef.current = null;
+      seriesRef.current = null;
+    }
+
     const chart = createChart(containerRef.current, {
       width: containerRef.current.clientWidth,
-      height: height,
+      height,
       layout: {
-        background: { color: colorScheme.background },
-        textColor: colorScheme.textColor,
+        background: { color: '#0a0a12' },
+        textColor: '#cbd5e1',
       },
       grid: {
-        vertLines: { color: colorScheme.gridColor },
-        hLines: { color: colorScheme.gridColor },
+        vertLines: { color: 'rgba(255,255,255,0.06)' },
+        hLines: { color: 'rgba(255,255,255,0.06)' },
+      },
+      rightPriceScale: {
+        borderVisible: false,
       },
       timeScale: {
+        borderVisible: false,
         timeVisible: true,
         secondsVisible: false,
+      },
+      crosshair: {
+        vertLine: {
+          color: 'rgba(0,255,255,0.15)',
+          width: 1,
+        },
+        horzLine: {
+          color: 'rgba(255,0,255,0.12)',
+          width: 1,
+        },
       },
     });
 
     chartRef.current = chart;
 
     // Create series based on chart mode
-    createSeries(chart, colorScheme);
+    const series = createSeries(chart, colorScheme);
 
     // Load historical data for this symbol
-    const symbolData = priceDataRef.current[symbol];
+    const symbolData = priceDataRef.current[symbol] || [];
     if (symbolData.length > 0) {
-      // Remove duplicates and ensure data is sorted by time
-      let uniqueData = [];
-      const seenTimes = new Set();
-
-      // Sort data by time first
-      const sortedData = [...symbolData].sort((a, b) => a.time - b.time);
-
-      // Remove duplicates, keeping the last occurrence
-      for (const item of sortedData) {
-        if (!seenTimes.has(item.time)) {
-          uniqueData.push(item);
-          seenTimes.add(item.time);
-        }
-      }
-
-      // Set historical data
-      if (uniqueData.length > 0) {
-        seriesRef.current.setData(uniqueData);
-        chartRef.current.timeScale().fitContent();
-      }
+      const sorted = [...symbolData].sort((a, b) => a.time - b.time);
+      series.setData(sorted);
+      chart.timeScale().fitContent();
     }
 
-    // Handle window resize
     const handleResize = () => {
       if (containerRef.current && chartRef.current) {
-        chartRef.current.applyOptions({
-          width: containerRef.current.clientWidth,
-        });
+        chartRef.current.applyOptions({ width: containerRef.current.clientWidth });
       }
     };
     window.addEventListener('resize', handleResize);
 
-    // Connect to Socket.io
-    const socket = io('/', {
-      reconnectionDelay: 1000,
-      reconnection: true,
-      reconnectionAttempts: 10,
-      transports: ['websocket', 'polling'],
-      upgrade: true,
-    });
+    const socket = getSocket();
     socketRef.current = socket;
 
-    socket.on('connect', () => {
+    const onConnect = () => {
       setIsConnected(true);
-      console.log('✅ Connected to price feed');
       socket.emit('request:prices');
-    });
+    };
 
-    socket.on('disconnect', () => {
+    const onDisconnect = () => {
       setIsConnected(false);
-      console.log('❌ Disconnected from price feed');
-    });
+    };
 
-    socket.on('prices:current', (prices) => {
-      if (prices[symbol]) {
-        updateChart(prices[symbol]);
-      }
-    });
+    const onPricesCurrent = (prices) => {
+      if (prices?.[symbol]) updateChart(prices[symbol]);
+    };
 
-    socket.on('prices:update', (priceUpdate) => {
-      if (priceUpdate.symbol === symbol) {
-        updateChart(priceUpdate.price);
-      }
-    });
+    const onPricesUpdate = (priceUpdate) => {
+      if (priceUpdate?.symbol === symbol) updateChart(priceUpdate.price);
+    };
+
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+    socket.on('prices:current', onPricesCurrent);
+    socket.on('prices:update', onPricesUpdate);
+
+    // If already connected, request immediately
+    if (socket.connected) {
+      onConnect();
+    }
 
     return () => {
       window.removeEventListener('resize', handleResize);
-      socket.off('connect');
-      socket.off('disconnect');
-      socket.off('prices:current');
-      socket.off('prices:update');
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+      socket.off('prices:current', onPricesCurrent);
+      socket.off('prices:update', onPricesUpdate);
+
       if (chartRef.current) {
-        chartRef.current.remove();
+        try {
+          chartRef.current.remove();
+        } catch (_) {
+          // ignore
+        }
+        chartRef.current = null;
+        seriesRef.current = null;
       }
     };
-  }, [symbol, height]);
-
-  // Update chart styling when mode changes (without recreating chart)
-  useEffect(() => {
-    if (!chartRef.current || !seriesRef.current) return;
-
-    // Update chart background and text colors
-    chartRef.current.applyOptions({
-      layout: {
-        background: { color: colorScheme.background },
-        textColor: colorScheme.textColor,
-      },
-      grid: {
-        vertLines: { color: colorScheme.gridColor },
-        hLines: { color: colorScheme.gridColor },
-      },
-    });
-
-    // Remove old series and create new one with updated colors
-    chartRef.current.removeSeries(seriesRef.current);
-    createSeries(chartRef.current, colorScheme);
-
-    // Re-plot all historical data for current symbol with new series
-    const symbolData = priceDataRef.current[symbol];
-    if (symbolData.length > 0) {
-      // Remove duplicates and ensure data is sorted by time
-      let uniqueData = [];
-      const seenTimes = new Set();
-
-      // Sort data by time first
-      const sortedData = [...symbolData].sort((a, b) => a.time - b.time);
-
-      // Remove duplicates, keeping the last occurrence
-      for (const item of sortedData) {
-        if (!seenTimes.has(item.time)) {
-          uniqueData.push(item);
-          seenTimes.add(item.time);
-        }
-      }
-
-
-      // Only set data if we have valid data
-      if (uniqueData.length > 0) {
-        seriesRef.current.setData(uniqueData);
-        chartRef.current.timeScale().fitContent();
-      }
-    }
-  }, [chartMode]);
+  }, [symbol, height, chartMode]);
 
   return (
     <div className="w-full">
