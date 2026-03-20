@@ -26,14 +26,13 @@ class PortfolioHealthService {
    * Input: userId, current prices
    * Output: portfolio allocation percentages + AI risk assessment
    */
-  async getPortfolioHealth(userId, currentPrices, options = {}) {
-    const lang = options?.lang === 'vi' ? 'vi' : 'en';
-    const cacheKey = `${userId}:${lang}`;
+  async getPortfolioHealth(userId, currentPrices) {
+    const cacheKey = String(userId);
 
     // Check cache first
     const cached = this.getFromCache(cacheKey);
     if (cached) {
-      console.log('📦 Portfolio health loaded from cache for user:', userId, 'lang:', lang);
+      console.log('📦 Portfolio health loaded from cache for user:', userId);
       return cached;
     }
 
@@ -53,17 +52,13 @@ class PortfolioHealthService {
 
       // Empty portfolio: return a friendly response without calling AI
       if (!user.Portfolio || user.Portfolio.length === 0) {
-        const emptyText = lang === 'vi'
-          ? 'Danh mục của bạn đang trống. Hãy thực hiện giao dịch đầu tiên (bạn có $10,000 tiền ảo) rồi quay lại để kiểm tra sức khỏe danh mục.'
-          : 'Your portfolio is empty. Place your first trade (you have a $10,000 virtual balance) and come back for a health check.';
-
         const result = {
           userId,
           portfolioAllocation: {},
           totalValue: '0',
           marketTrend: this.determineMarketTrend(currentPrices),
           aiAnalysis: {
-            text: emptyText,
+            text: 'Your portfolio is empty. Place your first trade (you have a $10,000 virtual balance) and come back for a health check.',
             maxConcentration: 0,
             holdingCount: 0,
             isEmptyPortfolio: true,
@@ -71,16 +66,15 @@ class PortfolioHealthService {
           timestamp: new Date().toISOString(),
         };
 
-        // Cache the result (still respect TTL so users don't spam checks)
         this.saveToCache(cacheKey, result);
         return result;
       }
 
-      // Step 3: Determine market trend (simplified - you can enhance this)
+      // Step 3: Determine market trend
       const marketTrend = this.determineMarketTrend(currentPrices);
 
       // Step 4: Call Groq AI for risk assessment
-      const aiAnalysis = await this.getAIRiskAssessment(portfolioData, marketTrend, { lang });
+      const aiAnalysis = await this.getAIRiskAssessment(portfolioData, marketTrend);
 
       // Step 5: Prepare response
       const result = {
@@ -92,9 +86,7 @@ class PortfolioHealthService {
         timestamp: new Date().toISOString(),
       };
 
-      // Cache the result
       this.saveToCache(cacheKey, result);
-
       return result;
     } catch (error) {
       console.error('Error in getPortfolioHealth:', error);
@@ -165,9 +157,7 @@ class PortfolioHealthService {
    * Get AI risk assessment from Groq
    * Sends preprocessed portfolio data to avoid token waste
    */
-  async getAIRiskAssessment(portfolioData, marketTrend, options = {}) {
-    const lang = options?.lang === 'vi' ? 'vi' : 'en';
-
+  async getAIRiskAssessment(portfolioData, marketTrend) {
     try {
       // Prepare concise data for AI
       const entries = Object.entries(portfolioData.allocation);
@@ -180,13 +170,12 @@ class PortfolioHealthService {
       const maxConcentration = entries.length > 0 ? Math.max(...entries.map(([, pct]) => pct)) : 0;
       const holdingCount = portfolioData.holdingsCount;
 
-      const system = lang === 'vi'
-        ? 'Bạn là chuyên gia tư vấn rủi ro crypto. Phân tích % phân bổ danh mục và xu hướng thị trường. Trả về 1 câu duy nhất bằng tiếng Việt: nêu mức rủi ro, rồi đưa ra 1 lời khuyên hành động cụ thể. Ngắn gọn, hài hước tinh tế, chuyên nghiệp.'
-        : 'You are a professional Crypto Risk Advisor. Analyze the user\'s portfolio allocation percentages and the market trend. Return ONE impactful sentence in English: first state the risk level, then give ONE specific action-oriented advice. Be concise, witty, and professional.';
+      const system =
+        'You are a professional Crypto Risk Advisor. Analyze the user\'s portfolio allocation percentages and the market trend. ' +
+        'Return ONE impactful sentence in English: first state the risk level, then give ONE specific action-oriented advice. ' +
+        'Be concise, witty, and professional.';
 
-      const user = lang === 'vi'
-        ? `Phân bổ danh mục: ${topHoldings}\nTập trung cao nhất: ${maxConcentration.toFixed(1)}%\nSố loại tài sản: ${holdingCount}\nXu hướng thị trường: ${marketTrend}`
-        : `Portfolio allocation: ${topHoldings}\nMax concentration: ${maxConcentration.toFixed(1)}%\nNumber of holdings: ${holdingCount}\nMarket trend: ${marketTrend}`;
+      const user = `Portfolio allocation: ${topHoldings}\nMax concentration: ${maxConcentration.toFixed(1)}%\nNumber of holdings: ${holdingCount}\nMarket trend: ${marketTrend}`;
 
       const text = await this.callGroqChat({ system, user });
 
@@ -249,24 +238,24 @@ class PortfolioHealthService {
   /**
    * Cache management - Save to cache
    */
-  saveToCache(cacheKey, data) {
-    this.healthCache.set(cacheKey, {
+  saveToCache(userId, data) {
+    this.healthCache.set(userId, {
       data,
       timestamp: Date.now(),
     });
 
     // Set timeout to clear cache after TTL
     setTimeout(() => {
-      this.healthCache.delete(cacheKey);
-      console.log('🗑️  Cache expired for key:', cacheKey);
+      this.healthCache.delete(userId);
+      console.log('🗑️  Cache expired for user:', userId);
     }, this.CACHE_TTL);
   }
 
   /**
    * Cache management - Get from cache
    */
-  getFromCache(cacheKey) {
-    const cached = this.healthCache.get(cacheKey);
+  getFromCache(userId) {
+    const cached = this.healthCache.get(userId);
 
     if (!cached) return null;
 
@@ -274,7 +263,7 @@ class PortfolioHealthService {
     const age = now - cached.timestamp;
 
     if (age > this.CACHE_TTL) {
-      this.healthCache.delete(cacheKey);
+      this.healthCache.delete(userId);
       return null;
     }
 
@@ -285,9 +274,7 @@ class PortfolioHealthService {
    * Clear cache for a specific user (useful when portfolio changes)
    */
   clearCache(userId) {
-    // Clear all cached languages for this user
-    this.healthCache.delete(`${userId}:en`);
-    this.healthCache.delete(`${userId}:vi`);
+    this.healthCache.delete(String(userId));
     console.log('🧹 Cache cleared for user:', userId);
   }
 

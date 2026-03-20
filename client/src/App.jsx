@@ -11,7 +11,6 @@ import SmartSignalCard from './components/SmartSignalCard';
 import LoginPage from './pages/LoginPage';
 import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from './utils/cryptoIcons';
 import io from 'socket.io-client';
-import { getInitialLang, setLang as persistLang } from './utils/i18n';
 
 /**
  * Main App Component
@@ -29,7 +28,6 @@ function App() {
   const [isTradeModalOpen, setIsTradeModalOpen] = useState(false);
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
   const [ordersRefreshTrigger, setOrdersRefreshTrigger] = useState(0);
-  const [lang, setLang] = useState('en');
 
   // Check if user is logged in on mount
   useEffect(() => {
@@ -159,7 +157,7 @@ function App() {
     fetchBalance();
   };
 
-  const handleLoginSuccess = (userData, token) => {
+  const handleLoginSuccess = (userData) => {
     setIsAuthenticated(true);
     setUser(userData);
     setUserId(userData.id);
@@ -175,18 +173,6 @@ function App() {
     setBalance(0);
   };
 
-  useEffect(() => {
-    setLang(getInitialLang());
-  }, []);
-
-  const toggleLang = () => {
-    setLang((prev) => {
-      const next = prev === 'en' ? 'vi' : 'en';
-      persistLang(next);
-      return next;
-    });
-  };
-
   // Show login page if not authenticated
   if (!isAuthenticated) {
     return <LoginPage onLoginSuccess={handleLoginSuccess} />;
@@ -198,9 +184,9 @@ function App() {
       <NotificationCenter userId={userId} />
 
       {/* Header */}
-      <header className="bg-slate-800 border-b border-slate-700 sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex justify-between items-center">
+      <header className="bg-slate-800 border-b border-slate-700 sticky top-0 z-50 w-full">
+        <div className="w-full px-4 sm:px-6 lg:px-8 py-4">
+          <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center">
                 <span className="text-white font-bold text-lg">₿</span>
@@ -244,15 +230,6 @@ function App() {
                 </p>
               </div>
 
-              {/* Language Toggle Button */}
-              <button
-                onClick={toggleLang}
-                className="px-3 py-2 rounded-lg border border-slate-600 bg-slate-700 hover:bg-slate-600 text-xs font-semibold"
-                title="Switch language"
-              >
-                {lang === 'en' ? 'EN' : 'VI'}
-              </button>
-
               {/* Logout Button */}
               <button
                 onClick={handleLogout}
@@ -280,7 +257,7 @@ function App() {
             <SmartSignalCard />
 
             {/* Portfolio Health Check */}
-            <PortfolioHealthCard userId={userId} lang={lang} />
+            <PortfolioHealthCard userId={userId} />
 
             {/* Portfolio - Full Width with Trade Button */}
             <div className="w-full relative">
