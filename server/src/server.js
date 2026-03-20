@@ -15,7 +15,6 @@ import cors from 'cors';
 import {
   errorHandler,
   validateMarketOrder,
-  validateLimitOrder,
   validateTrade,
   validateUserIdParam,
   requestLogger,
@@ -189,22 +188,6 @@ app.get(
   })
 );
 
-/**
- * Get transaction history
- */
-app.get(
-  '/api/transactions/:userId',
-  validateUserIdParam,
-  asyncHandler(async (req, res) => {
-    const { userId } = req.params;
-    const limit = req.query.limit ? parseInt(req.query.limit) : 50;
-    const transactions = await tradeService.getTransactionHistory(
-      parseInt(userId),
-      limit
-    );
-    res.json({ success: true, data: transactions });
-  })
-);
 
 /**
  * GET /api/portfolio/:userId/health
@@ -324,32 +307,6 @@ app.post(
   })
 );
 
-/**
- * Create limit order
- */
-app.post(
-  '/api/orders/limit',
-  validateLimitOrder,
-  asyncHandler(async (req, res) => {
-    const { userId, symbol, type, quantity, triggerPrice } = req.body;
-
-    const result = await tradeService.createLimitOrder(
-      parseInt(userId),
-      symbol,
-      type,
-      new Decimal(quantity),
-      new Decimal(triggerPrice)
-    );
-
-    // Broadcast order creation to all connected clients
-    io.emit('order:pending', {
-      type: 'limit',
-      ...result,
-    });
-
-    res.json({ success: true, data: result });
-  })
-);
 
 /**
  * Cancel limit order
@@ -662,7 +619,6 @@ async function startServer() {
  */
 process.on('SIGTERM', async () => {
   console.log('SIGTERM received, shutting down gracefully');
-  tradeService.stopLimitOrderMonitoring();
   priceService.close();
   await prisma.$disconnect();
   process.exit(0);
@@ -670,7 +626,6 @@ process.on('SIGTERM', async () => {
 
 process.on('SIGINT', async () => {
   console.log('SIGINT received, shutting down gracefully');
-  tradeService.stopLimitOrderMonitoring();
   priceService.close();
   await prisma.$disconnect();
   process.exit(0);

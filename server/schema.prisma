@@ -15,7 +15,6 @@ model User {
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
   Portfolio    Portfolio[]
-  Transaction  Transaction[]
   PendingOrder PendingOrder[]
 }
 
@@ -32,34 +31,9 @@ model Portfolio {
   @@unique([userId, symbol])
 }
 
-model Transaction {
-  id        Int               @id @default(autoincrement())
-  userId    Int
-  symbol    String
-  type      TransactionType
-  orderType OrderType
-  price     Decimal
-  amount    Decimal
-  status    TransactionStatus
-  createdAt DateTime          @default(now())
-  updatedAt DateTime          @updatedAt
-  User      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
-enum TransactionType {
-  BUY
-  SELL
-}
-
 enum OrderType {
   MARKET
   LIMIT
-}
-
-enum TransactionStatus {
-  COMPLETED
-  PENDING
-  CANCELLED
 }
 
 enum OrderCondition {
@@ -68,22 +42,27 @@ enum OrderCondition {
 }
 
 model PendingOrder {
-  id          Int             @id @default(autoincrement())
+  id          Int            @id @default(autoincrement())
   userId      Int
   symbol      String
-  type        OrderType       @default(LIMIT)
-  tradeType   TransactionType
+  type        OrderType      @default(LIMIT)
+  tradeType   TradeType
   condition   OrderCondition
   targetPrice Decimal
   quantity    Decimal
-  status      OrderStatus     @default(ACTIVE)
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
-  User        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status      OrderStatus    @default(ACTIVE)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  User        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([symbol])
   @@index([status])
+}
+
+enum TradeType {
+  BUY
+  SELL
 }
 
 enum OrderStatus {

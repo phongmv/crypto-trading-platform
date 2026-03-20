@@ -69,10 +69,9 @@ export class HealthCheck {
    */
   static async getMetrics() {
     try {
-      const [userCount, portfolioCount, transactionCount] = await Promise.all([
+      const [userCount, portfolioCount] = await Promise.all([
         prisma.user.count(),
         prisma.portfolio.count(),
-        prisma.transaction.count(),
       ]);
 
       const prices = priceService.getAllPrices();
@@ -82,7 +81,6 @@ export class HealthCheck {
         database: {
           users: userCount,
           portfolios: portfolioCount,
-          transactions: transactionCount,
         },
         prices,
       };
@@ -97,34 +95,12 @@ export class HealthCheck {
    */
   static async getPendingOrders() {
     try {
-      const pendingOrders = await prisma.transaction.findMany({
-        where: {
-          status: 'PENDING',
-          orderType: 'LIMIT',
-        },
-        include: {
-          User: {
-            select: {
-              id: true,
-              email: true,
-            },
-          },
-        },
-        orderBy: { id: 'asc' },
-      });
-
+      // Transaction history removed; pending orders are handled via PendingOrder.
+      // This endpoint now returns an empty list to preserve API shape.
       return {
         timestamp: new Date().toISOString(),
-        count: pendingOrders.length,
-        orders: pendingOrders.map((order) => ({
-          id: order.id,
-          user: order.User.email,
-          symbol: order.symbol,
-          type: order.type,
-          amount: order.amount.toString(),
-          triggerPrice: order.price.toString(),
-          createdAt: order.createdAt,
-        })),
+        count: 0,
+        orders: [],
       };
     } catch (error) {
       logger.error('Error getting pending orders:', error);
@@ -141,7 +117,6 @@ export class HealthCheck {
         where: { id: userId },
         include: {
           Portfolio: true,
-          Transaction: true,
         },
       });
 
@@ -188,7 +163,7 @@ export class HealthCheck {
           ((totalValue - 10000) / 10000) *
           100
         ).toFixed(2),
-        transactionCount: user.Transaction.length,
+        transactionCount: 0,
       };
     } catch (error) {
       logger.error('Error getting user portfolio summary:', error);
@@ -201,37 +176,15 @@ export class HealthCheck {
    */
   static async getTradingStats() {
     try {
-      const transactions = await prisma.transaction.findMany({
-        where: { status: 'COMPLETED' },
-      });
-
-      const completedCount = transactions.length;
-      const buyCount = transactions.filter((t) => t.type === 'BUY').length;
-      const sellCount = transactions.filter((t) => t.type === 'SELL').length;
-
-      const totalVolume = transactions.reduce((sum, t) => {
-        return sum + parseFloat(t.amount.toString()) * parseFloat(t.price.toString());
-      }, 0);
-
-      const marketOrders = transactions.filter((t) => t.orderType === 'MARKET').length;
-      const limitOrders = transactions.filter((t) => t.orderType === 'LIMIT').length;
-
-      const pendingOrders = await prisma.transaction.count({
-        where: { status: 'PENDING' },
-      });
-
+      // Transaction history removed
       return {
-        timestamp: new Date().toISOString(),
-        completed: {
-          total: completedCount,
-          buys: buyCount,
-          sells: sellCount,
-          marketOrders,
-          limitOrders,
-        },
-        pending: pendingOrders,
-        totalVolume: totalVolume.toFixed(2),
-        averageOrderValue: (totalVolume / (completedCount || 1)).toFixed(2),
+        completedCount: 0,
+        buyCount: 0,
+        sellCount: 0,
+        totalVolume: 0,
+        marketOrders: 0,
+        limitOrders: 0,
+        pendingOrders: 0,
       };
     } catch (error) {
       logger.error('Error getting trading stats:', error);
@@ -241,4 +194,3 @@ export class HealthCheck {
 }
 
 export default HealthCheck;
-
