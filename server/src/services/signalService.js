@@ -35,7 +35,7 @@ class SignalService {
       reasoning: ai.reasoning,
       confidence: ai.confidence,
       timestamp: new Date().toISOString(),
-      disclaimer: 'Thông tin chỉ mang tính chất tham khảo, không phải lời khuyên đầu tư',
+      disclaimer: 'This information is for reference only and is not investment advice.',
     };
 
     this.saveToCache(cacheKey, payload);
