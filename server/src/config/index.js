@@ -2,10 +2,13 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+/**
+ * Central application configuration, read once from environment variables (.env).
+ */
 const config = {
   // Server configuration
   server: {
-    port: parseInt(process.env.PORT || '5000'),
+    port: parseInt(process.env.PORT || '5001'),
     nodeEnv: process.env.NODE_ENV || 'development',
     clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
   },
@@ -25,25 +28,20 @@ const config = {
   // Trading configuration
   trading: {
     defaultBalance: 10000,
-    minOrderSize: 10,
+    minOrderSize: 5,
     maxOrderSize: 1000000,
     takerFee: 0.001,
     makerFee: 0.001,
-    limitOrderCheckInterval: 5000, // 5 seconds
   },
 
-  // Price service configuration
-  priceService: {
-    reconnectInterval: 5000,
-    maxReconnectAttempts: 10,
-    symbols: ['BTC', 'ETH', 'SOL'],
-  },
-
-  // Binance API configuration
+  // Binance market data (public endpoints, no API key required)
   binance: {
-    apiKey: process.env.BINANCE_API_KEY || '',
-    apiSecret: process.env.BINANCE_API_SECRET || '',
+    restUrl: 'https://api.binance.com/api/v3',
     wsUrl: 'wss://stream.binance.com:9443',
+    reconnectInterval: 5000, // first retry delay; doubles on each failure
+    maxReconnectDelay: 60000,
+    restFallbackInterval: 2000, // how often to check whether the REST fallback is needed
+    staleAfter: 5000, // no WebSocket tick for this long -> poll REST
   },
 
   // Logging configuration
@@ -52,7 +50,7 @@ const config = {
     format: process.env.LOG_FORMAT || 'json',
   },
 
-  // Validation
+  /** Check required settings; logs each problem and returns false if any is missing. */
   validate: function() {
     const errors = [];
 

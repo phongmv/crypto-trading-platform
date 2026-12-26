@@ -1,273 +1,262 @@
-import React, { useState, useEffect } from 'react';
-import { apiGet, apiPost } from '../utils/apiHelper';
-import { getSocket } from '../utils/socket';
+import React, { useEffect, useState } from 'react';
+import { apiJson } from '../utils/apiHelper';
+import { usePrices } from '../contexts/PriceContext';
+import { useTrading } from '../contexts/TradingContext';
+import { fmtPrice } from './OrderPanel';
 
-/**
- * OrdersList Component
- * Displays user's active and pending orders
- */
-const OrdersList = ({ refreshTrigger = 0 }) => {
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [message, setMessage] = useState('');
-  const [confirmState, setConfirmState] = useState({ open: false, order: null });
+/** Coin quantity with at most 8 decimals. */
+const fmtQty = (v) => String(Math.floor(Number(v || 0) * 1e8) / 1e8);
+/** Format a USD amount. */
+const fmtUsd = (v) => `$${Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** Short local date and time. */
+const fmtTime = (v) => (v ? new Date(v).toLocaleString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—');
 
-  // Fetch orders on mount and when refreshTrigger changes
+const TYPE_LABEL = { MARKET: 'Market', LIMIT: 'Limit', STOP: 'Stop' };
+const STATUS_STYLE = {
+  FILLED: 'text-galaxy-cyan',
+  CANCELLED: 'text-galaxy-muted',
+  REJECTED: 'text-galaxy-magenta',
+  ACTIVE: 'text-white',
+};
+
+/** Coloured BUY / SELL label. */
+function SideBadge({ side }) {
+  return (
+    <span className={`text-xs font-bold ${side === 'BUY' ? 'text-galaxy-cyan' : 'text-galaxy-magenta'}`}>{side}</span>
+  );
+}
+
+/** Trigger condition as text, e.g. '≤ 65,000.00'. */
+function triggerText(o) {
+  return `${o.condition === 'ABOVE' ? '≥' : '≤'} ${fmtPrice(Number(o.price))}`;
+}
+
+const th = 'px-3 py-2 text-[11px] font-semibold text-galaxy-muted uppercase tracking-wider';
+const td = 'px-3 py-2.5 text-sm whitespace-nowrap';
+
+/** Open orders (edit, cancel, cancel all) and order history. */
+export default function OrdersList({ onSelectSymbol }) {
+  const { prices } = usePrices();
+  const { openOrders, refresh, version } = useTrading();
+  const [tab, setTab] = useState('open');
+  const [history, setHistory] = useState([]);
+  const [editing, setEditing] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [message, setMessage] = useState(null);
+
+  // Load history when its tab is open, and again after every account change.
   useEffect(() => {
-    fetchOrders();
-  }, [refreshTrigger]);
+    if (tab !== 'history') return;
+    apiJson('/api/orders?status=history&limit=100').then((r) => {
+      if (r.ok) setHistory(r.data.data);
+    }).catch(() => {});
+  }, [tab, version]);
 
+  // Hide the status message after 4 seconds.
   useEffect(() => {
-    const socket = getSocket();
+    if (!message) return undefined;
+    const t = setTimeout(() => setMessage(null), 4000);
+    return () => clearTimeout(t);
+  }, [message]);
 
-    const onOrdersUpdated = () => fetchOrders();
-    socket.on('orders:updated', onOrdersUpdated);
-
-    return () => {
-      socket.off('orders:updated', onOrdersUpdated);
-    };
-  }, []);
-
-  const fetchOrders = async () => {
-    setLoading(true);
+  /** Call an order endpoint, show any error and refresh the account. False on failure. */
+  const act = async (id, path, method, body) => {
+    setBusyId(id);
     try {
-      const response = await apiGet('/api/orders');
-
-      const contentType = response.headers.get('content-type');
-      if (!contentType || !contentType.includes('application/json')) {
-        console.error('Invalid response format for orders endpoint');
-        setLoading(false);
-        return;
+      const r = await apiJson(path, { method, body: body ? JSON.stringify(body) : undefined });
+      if (!r.ok) {
+        setMessage({ tone: 'error', text: r.error });
+        return false;
       }
-
-      const data = await response.json();
-      if (data.success) {
-        setOrders(data.data || []);
-      } else {
-        setMessage(data.error || 'Failed to load orders');
-      }
-    } catch (error) {
-      console.error('Failed to fetch orders:', error);
-      setMessage('Failed to load orders');
+      refresh();
+      return r;
     } finally {
-      setLoading(false);
+      setBusyId(null);
     }
   };
 
-  const requestCancelOrder = (order) => {
-    setConfirmState({ open: true, order });
-  };
-
-  const closeConfirm = () => {
-    setConfirmState({ open: false, order: null });
-  };
-
-  const handleConfirmCancel = async () => {
-    if (!confirmState.order) return;
-
-    const orderToCancel = confirmState.order;
-    const orderId = orderToCancel.id;
-    closeConfirm();
-
-    try {
-      const response = await apiPost(`/api/orders/${orderId}/cancel`, {});
-      const data = await response.json();
-
-      if (response.ok) {
-        setMessage('Order cancelled successfully');
-        setOrders((prev) => prev.filter((o) => o.id !== orderId));
-        setTimeout(() => setMessage(''), 3000);
-
-        // Notification is broadcast from backend via Socket.IO (order:cancelled)
-      } else {
-        setMessage(data.error || 'Failed to cancel order');
-      }
-    } catch (error) {
-      console.error('Error cancelling order:', error);
-      setMessage('Network error occurred');
+  /** Cancel one order. */
+  const cancel = async (o) => {
+    if (await act(o.id, `/api/orders/${o.id}/cancel`, 'POST')) {
+      setMessage({ tone: 'ok', text: `Cancelled ${o.side} ${o.symbol} order` });
     }
   };
 
-  if (loading) {
-    return (
-      <div className="w-full rounded-2xl galaxy-glass border border-white/10 p-6 shadow-glass">
-        <div className="flex items-center justify-center h-32">
-          <div className="loader-accretion" />
-        </div>
-      </div>
-    );
-  }
+  /** Cancel every open order; needs a second click within 3 seconds. */
+  const cancelAll = async () => {
+    if (!confirmAll) {
+      setConfirmAll(true);
+      setTimeout(() => setConfirmAll(false), 3000);
+      return;
+    }
+    setConfirmAll(false);
+    const r = await act('all', '/api/orders/cancel-all', 'POST');
+    if (r) setMessage({ tone: 'ok', text: `Cancelled ${r.data.data.cancelled} order(s)` });
+  };
 
-  if (orders.length === 0) {
-    return (
-      <div className="w-full rounded-2xl galaxy-glass border border-white/10 p-6 shadow-glass">
-        <h2 className="text-2xl font-bold text-white neon-title mb-2">Active Orders</h2>
-        <p className="text-xs text-galaxy-muted mb-6">Automate your entries and exits</p>
-        <div className="text-center py-8">
-          <p className="text-galaxy-muted text-lg">No active orders</p>
-          <p className="text-galaxy-muted text-sm mt-2">Set an order to buy/sell when price hits your target.</p>
-        </div>
-      </div>
-    );
-  }
+  /** Save the inline edit of price and quantity. */
+  const saveEdit = async () => {
+    if (await act(editing.id, `/api/orders/${editing.id}`, 'PUT', { price: editing.price, quantity: editing.quantity })) {
+      setMessage({ tone: 'ok', text: 'Order updated' });
+      setEditing(null);
+    }
+  };
+
+  /** Render one tab header. */
+  const tabBtn = (id, label) => (
+    <button
+      type="button"
+      onClick={() => setTab(id)}
+      className={`pb-2 text-sm font-semibold -mb-px border-b-2 transition-colors ${tab === id ? 'border-galaxy-cyan text-white' : 'border-transparent text-galaxy-muted hover:text-white'}`}
+    >
+      {label}
+    </button>
+  );
 
   return (
-    <>
-      <div className="w-full rounded-2xl galaxy-glass border border-white/10 overflow-hidden shadow-glass">
-        <div className="p-6 border-b border-white/10">
-          <h2 className="text-2xl font-bold text-white neon-title">Active Orders</h2>
-          <p className="text-galaxy-muted text-sm mt-1">
-            {orders.length} active order{orders.length !== 1 ? 's' : ''}
-          </p>
+    <div className="w-full rounded-2xl galaxy-glass border border-white/10 shadow-glass overflow-hidden">
+      <div className="px-4 pt-4 flex items-end justify-between border-b border-white/10">
+        <div className="flex gap-5">
+          {tabBtn('open', `Open Orders (${openOrders.length})`)}
+          {tabBtn('history', 'Order History')}
         </div>
-
-        {message && (
-          <div className="px-6 pt-4">
-            <div className="p-3 rounded-xl text-sm font-medium bg-galaxy-cyan/10 text-galaxy-cyan border border-white/10">
-              {message}
-            </div>
-          </div>
+        {tab === 'open' && openOrders.length > 0 && (
+          <button
+            type="button"
+            onClick={cancelAll}
+            disabled={busyId === 'all'}
+            className={`mb-2 px-3 py-1 rounded-lg text-xs border border-white/10 transition-all ${confirmAll ? 'bg-galaxy-magenta/25 text-white' : 'bg-white/5 text-galaxy-magenta hover:bg-galaxy-magenta/10'}`}
+          >
+            {confirmAll ? 'Click again to confirm' : 'Cancel all'}
+          </button>
         )}
+      </div>
 
-        <div className="overflow-x-auto overflow-y-hidden">
-          <table className="w-full min-w-[980px] table-fixed">
-            <thead className="bg-white/5">
+      {message && (
+        <p className={`mx-4 mt-3 text-xs p-2 rounded-lg border border-white/10 ${message.tone === 'error' ? 'bg-galaxy-magenta/10 text-galaxy-magenta' : 'bg-galaxy-cyan/10 text-galaxy-cyan'}`}>
+          {message.text}
+        </p>
+      )}
+
+      <div className="overflow-x-auto">
+        {tab === 'open' ? (
+          openOrders.length === 0 ? (
+            <p className="text-center text-galaxy-muted text-sm py-10">No open orders. Place a Limit or Stop order from the order panel.</p>
+          ) : (
+            <table className="w-full min-w-[860px]">
+              <thead className="bg-white/5 text-left">
+                <tr>
+                  <th className={th}>Time</th><th className={th}>Pair</th><th className={th}>Type</th><th className={th}>Side</th>
+                  <th className={`${th} text-right`}>Trigger</th><th className={`${th} text-right`}>Market</th>
+                  <th className={`${th} text-right`}>Amount</th><th className={`${th} text-right`}>Value</th><th className={`${th} text-right`}>Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {openOrders.map((o) => {
+                  const market = prices[o.symbol] || 0;
+                  const target = Number(o.price);
+                  const dist = market ? ((target - market) / market) * 100 : null;
+                  const isEditing = editing?.id === o.id;
+                  return (
+                    <tr key={o.id} className="hover:bg-white/[0.03]">
+                      <td className={`${td} text-galaxy-muted text-xs`}>{fmtTime(o.createdAt)}</td>
+                      <td className={td}>
+                        <button type="button" onClick={() => onSelectSymbol?.(o.symbol)} className="font-semibold text-white hover:text-galaxy-cyan">
+                          {o.symbol}/USDT
+                        </button>
+                      </td>
+                      <td className={`${td} text-galaxy-muted`}>{TYPE_LABEL[o.type]}</td>
+                      <td className={td}><SideBadge side={o.side} /></td>
+                      <td className={`${td} text-right font-mono`}>
+                        {isEditing ? (
+                          <input
+                            aria-label="Edit price"
+                            type="number" step="any" value={editing.price}
+                            onChange={(e) => setEditing({ ...editing, price: e.target.value })}
+                            className="w-28 px-2 py-1 rounded-lg bg-white/5 border border-galaxy-cyan/50 text-white text-right"
+                          />
+                        ) : <span className="text-white">{triggerText(o)}</span>}
+                      </td>
+                      <td className={`${td} text-right font-mono`}>
+                        <div className="text-white">{fmtPrice(market)}</div>
+                        {dist != null && <div className="text-[11px] text-galaxy-muted">{dist >= 0 ? '+' : ''}{dist.toFixed(2)}% away</div>}
+                      </td>
+                      <td className={`${td} text-right font-mono`}>
+                        {isEditing ? (
+                          <input
+                            aria-label="Edit quantity"
+                            type="number" step="any" value={editing.quantity}
+                            onChange={(e) => setEditing({ ...editing, quantity: e.target.value })}
+                            className="w-28 px-2 py-1 rounded-lg bg-white/5 border border-galaxy-cyan/50 text-white text-right"
+                          />
+                        ) : <span className="text-white">{fmtQty(o.quantity)}</span>}
+                      </td>
+                      <td className={`${td} text-right font-mono text-galaxy-muted`}>{fmtUsd(target * Number(o.quantity))}</td>
+                      <td className={`${td} text-right`}>
+                        {isEditing ? (
+                          <span className="inline-flex gap-1">
+                            <button type="button" onClick={saveEdit} disabled={busyId === o.id} className="px-2 py-1 rounded-lg text-xs bg-galaxy-cyan/15 text-galaxy-cyan border border-white/10">Save</button>
+                            <button type="button" onClick={() => setEditing(null)} className="px-2 py-1 rounded-lg text-xs bg-white/5 text-galaxy-muted border border-white/10">Back</button>
+                          </span>
+                        ) : (
+                          <span className="inline-flex gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setEditing({ id: o.id, price: o.price, quantity: fmtQty(o.quantity) })}
+                              className="px-2 py-1 rounded-lg text-xs bg-white/5 text-white border border-white/10 hover:bg-white/10"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => cancel(o)}
+                              disabled={busyId === o.id}
+                              className="px-2 py-1 rounded-lg text-xs bg-galaxy-magenta/10 text-galaxy-magenta border border-white/10 hover:bg-galaxy-magenta/20 disabled:opacity-50"
+                            >
+                              Cancel
+                            </button>
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )
+        ) : history.length === 0 ? (
+          <p className="text-center text-galaxy-muted text-sm py-10">No order history yet.</p>
+        ) : (
+          <table className="w-full min-w-[860px]">
+            <thead className="bg-white/5 text-left">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Symbol</th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Type</th>
-                <th className="px-6 py-3 text-right text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Condition</th>
-                <th className="px-6 py-3 text-right text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Target</th>
-                <th className="px-6 py-3 text-right text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Qty</th>
-                <th className="px-6 py-3 text-right text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Value</th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Status</th>
-                <th className="px-6 py-3 text-center text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Action</th>
+                <th className={th}>Time</th><th className={th}>Pair</th><th className={th}>Type</th><th className={th}>Side</th>
+                <th className={`${th} text-right`}>Order price</th><th className={`${th} text-right`}>Filled at</th>
+                <th className={`${th} text-right`}>Amount</th><th className={`${th} text-right`}>Fee</th><th className={th}>Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
-              {orders.map((order) => {
-                const targetPrice = parseFloat(order.targetPrice);
-                const quantity = parseFloat(order.quantity);
-                const totalValue = targetPrice * quantity;
-                const isBuy = order.tradeType === 'BUY';
-
-                return (
-                  <tr key={order.id} className="hover:bg-galaxy-surface/40 transition-colors">
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className="text-white font-semibold">{order.symbol}</span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className={`inline-block px-3 py-1 rounded-full text-xs font-bold border ${
-                        isBuy
-                          ? 'bg-galaxy-cyan/12 text-galaxy-cyan border-white/10 shadow-neon-cyan'
-                          : 'bg-galaxy-magenta/12 text-galaxy-magenta border-white/10 shadow-neon-magenta'
-                      }`}>
-                        {order.tradeType}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <span className="text-galaxy-ink/90 font-mono tabular-nums">{order.condition}</span>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <span className="text-galaxy-ink/90 font-mono tabular-nums">${targetPrice.toFixed(2)}</span>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <span className="text-galaxy-ink/90 font-mono tabular-nums">{quantity.toFixed(8)}</span>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <span className="text-galaxy-cyan font-mono font-semibold tabular-nums">${totalValue.toFixed(2)}</span>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className={`inline-block px-2 py-1 rounded-lg text-xs font-semibold border border-white/10 ${
-                        order.status === 'ACTIVE'
-                          ? 'bg-white/5 text-galaxy-ink'
-                          : order.status === 'FILLED'
-                          ? 'bg-galaxy-cyan/10 text-galaxy-cyan'
-                          : 'bg-galaxy-magenta/10 text-galaxy-magenta'
-                      }`}>
-                        {order.status}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-center">
-                      <button
-                        onClick={() => requestCancelOrder(order)}
-                        disabled={order.status !== 'ACTIVE'}
-                        className="px-3 py-1 rounded-xl border border-white/10 bg-galaxy-magenta/10 text-galaxy-magenta hover:bg-galaxy-magenta/15 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        Cancel
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
+              {history.map((o) => (
+                <tr key={o.id} className="hover:bg-white/[0.03]">
+                  <td className={`${td} text-galaxy-muted text-xs`}>{fmtTime(o.filledAt || o.updatedAt)}</td>
+                  <td className={`${td} font-semibold text-white`}>{o.symbol}/USDT</td>
+                  <td className={`${td} text-galaxy-muted`}>{TYPE_LABEL[o.type]}</td>
+                  <td className={td}><SideBadge side={o.side} /></td>
+                  <td className={`${td} text-right font-mono text-galaxy-muted`}>{o.type === 'MARKET' ? 'Market' : triggerText(o)}</td>
+                  <td className={`${td} text-right font-mono text-white`}>{o.filledPrice ? fmtPrice(Number(o.filledPrice)) : '—'}</td>
+                  <td className={`${td} text-right font-mono text-white`}>{fmtQty(o.quantity)}</td>
+                  <td className={`${td} text-right font-mono text-galaxy-muted`}>{o.fee ? fmtUsd(o.fee) : '—'}</td>
+                  <td className={`${td} ${STATUS_STYLE[o.status]}`} title={o.rejectReason || ''}>
+                    {o.status}
+                    {o.rejectReason && <div className="text-[11px] text-galaxy-magenta/80 max-w-[220px] truncate">{o.rejectReason}</div>}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
-        </div>
+        )}
       </div>
-
-      {/* Galaxy Confirm Modal */}
-      {confirmState.open && (
-        <div className="fixed inset-0 z-[9998] bg-black/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl galaxy-glass border border-white/10 shadow-glass overflow-hidden">
-            <div className="p-6 border-b border-white/10 flex items-start justify-between gap-4">
-              <div>
-                <h3 className="text-xl font-bold text-white neon-title">Cancel order?</h3>
-                <p className="text-xs text-galaxy-muted mt-1">This action can’t be undone.</p>
-              </div>
-              <button
-                onClick={closeConfirm}
-                className="text-galaxy-muted hover:text-white transition-colors"
-                aria-label="Close"
-              >
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4">
-              <div className="rounded-2xl bg-white/5 border border-white/10 p-4">
-                <div className="flex justify-between text-sm">
-                  <span className="text-galaxy-muted">Symbol</span>
-                  <span className="text-white font-semibold">{confirmState.order?.symbol}</span>
-                </div>
-                <div className="flex justify-between text-sm mt-2">
-                  <span className="text-galaxy-muted">Type</span>
-                  <span className={confirmState.order?.tradeType === 'BUY' ? 'text-galaxy-cyan font-semibold' : 'text-galaxy-magenta font-semibold'}>
-                    {confirmState.order?.tradeType}
-                  </span>
-                </div>
-                <div className="flex justify-between text-sm mt-2">
-                  <span className="text-galaxy-muted">Target</span>
-                  <span className="text-white font-mono tabular-nums">${Number(confirmState.order?.targetPrice || 0).toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-sm mt-2">
-                  <span className="text-galaxy-muted">Quantity</span>
-                  <span className="text-white font-mono tabular-nums">{Number(confirmState.order?.quantity || 0).toFixed(8)}</span>
-                </div>
-              </div>
-
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={closeConfirm}
-                  className="flex-1 py-2 rounded-xl border border-white/10 bg-white/5 text-white hover:bg-white/8 transition-all"
-                >
-                  Keep
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmCancel}
-                  className="flex-1 py-2 rounded-xl border border-white/10 bg-gradient-to-r from-galaxy-magenta/18 to-transparent text-white hover:from-galaxy-magenta/24 transition-all shadow-neon-magenta"
-                >
-                  Cancel order
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
+    </div>
   );
-};
-
-export default OrdersList;
+}

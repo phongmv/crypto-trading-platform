@@ -1,19 +1,22 @@
-import { PrismaClient } from '@prisma/client';
 import bcryptjs from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import Decimal from 'decimal.js';
+import prisma from '../db.js';
+import config from '../config/index.js';
 
-const prisma = new PrismaClient();
+/** Build an Error carrying the HTTP status that errorHandler should return. */
+const httpError = (status, message) => Object.assign(new Error(message), { status });
 
 /**
  * Authentication Service
  * Handles user registration, login, and token validation
  */
 class AuthService {
+  /** Load the JWT settings and starting balance from the central config. */
   constructor() {
-    this.jwtSecret = process.env.JWT_SECRET || 'your_secure_random_secret_here';
-    this.tokenExpiry = '7d'; // 7 days
-    this.initialBalance = new Decimal(10000); // $10,000 starting balance
+    this.jwtSecret = config.jwt.secret;
+    this.tokenExpiry = config.jwt.expiresIn;
+    this.initialBalance = new Decimal(config.trading.defaultBalance);
   }
 
   /**
@@ -28,17 +31,18 @@ class AuthService {
       });
 
       if (existingUser) {
-        throw new Error('Email already registered');
+        throw httpError(409, 'Email already registered');
       }
 
       // Validate email format
       if (!this.isValidEmail(email)) {
-        throw new Error('Invalid email format');
+        throw httpError(400, 'Invalid email format');
       }
 
       // Validate password strength
       if (!this.isValidPassword(password)) {
-        throw new Error(
+        throw httpError(
+          400,
           'Password must be at least 8 characters with uppercase, lowercase, and numbers'
         );
       }
@@ -86,14 +90,14 @@ class AuthService {
       });
 
       if (!user) {
-        throw new Error('User not found');
+        throw httpError(401, 'Invalid email or password');
       }
 
       // Verify password
       const isPasswordValid = await bcryptjs.compare(password, user.password);
 
       if (!isPasswordValid) {
-        throw new Error('Invalid password');
+        throw httpError(401, 'Invalid email or password');
       }
 
       // Generate JWT token
@@ -123,7 +127,7 @@ class AuthService {
       const decoded = jwt.verify(token, this.jwtSecret);
       return decoded;
     } catch (error) {
-      throw new Error('Invalid or expired token');
+      throw httpError(401, 'Invalid or expired token');
     }
   }
 
@@ -173,7 +177,7 @@ class AuthService {
       });
 
       if (!user) {
-        throw new Error('User not found');
+        throw httpError(404, 'User not found');
       }
 
       return {

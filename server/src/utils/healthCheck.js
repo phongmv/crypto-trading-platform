@@ -1,8 +1,6 @@
-import { PrismaClient } from '@prisma/client';
 import priceService from '../services/priceService.js';
 import logger from '../utils/logger.js';
-
-const prisma = new PrismaClient();
+import prisma from '../db.js';
 
 /**
  * System health check
@@ -91,21 +89,19 @@ export class HealthCheck {
   }
 
   /**
-   * Get pending orders
+   * Number of ACTIVE orders in total and per coin (no user data).
    */
   static async getPendingOrders() {
-    try {
-      // Transaction history removed; pending orders are handled via PendingOrder.
-      // This endpoint now returns an empty list to preserve API shape.
-      return {
-        timestamp: new Date().toISOString(),
-        count: 0,
-        orders: [],
-      };
-    } catch (error) {
-      logger.error('Error getting pending orders:', error);
-      throw error;
-    }
+    const groups = await prisma.pendingOrder.groupBy({
+      by: ['symbol'],
+      where: { status: 'ACTIVE' },
+      _count: { _all: true },
+    });
+    return {
+      timestamp: new Date().toISOString(),
+      count: groups.reduce((n, g) => n + g._count._all, 0),
+      bySymbol: Object.fromEntries(groups.map((g) => [g.symbol, g._count._all])),
+    };
   }
 
   /**
@@ -117,6 +113,7 @@ export class HealthCheck {
         where: { id: userId },
         include: {
           Portfolio: true,
+          _count: { select: { Transaction: true } },
         },
       });
 
@@ -163,7 +160,7 @@ export class HealthCheck {
           ((totalValue - 10000) / 10000) *
           100
         ).toFixed(2),
-        transactionCount: 0,
+        transactionCount: user._count.Transaction,
       };
     } catch (error) {
       logger.error('Error getting user portfolio summary:', error);
@@ -172,24 +169,26 @@ export class HealthCheck {
   }
 
   /**
-   * Get trading statistics
+   * Platform-wide trading statistics, aggregated by the database.
    */
   static async getTradingStats() {
-    try {
-      // Transaction history removed
-      return {
-        completedCount: 0,
-        buyCount: 0,
-        sellCount: 0,
-        totalVolume: 0,
-        marketOrders: 0,
-        limitOrders: 0,
-        pendingOrders: 0,
-      };
-    } catch (error) {
-      logger.error('Error getting trading stats:', error);
-      throw error;
-    }
+    const [bySide, byOrderType, pendingOrders] = await Promise.all([
+      prisma.transaction.groupBy({ by: ['type'], _count: { _all: true }, _sum: { total: true } }),
+      prisma.transaction.groupBy({ by: ['orderType'], _count: { _all: true } }),
+      prisma.pendingOrder.count({ where: { status: 'ACTIVE' } }),
+    ]);
+    const side = (type) => bySide.find((g) => g.type === type)?._count._all || 0;
+    const orders = (type) => byOrderType.find((g) => g.orderType === type)?._count._all || 0;
+    return {
+      completedCount: side('BUY') + side('SELL'),
+      buyCount: side('BUY'),
+      sellCount: side('SELL'),
+      totalVolume: bySide.reduce((sum, g) => sum + Number(g._sum.total || 0), 0),
+      marketOrders: orders('MARKET'),
+      limitOrders: orders('LIMIT'),
+      stopOrders: orders('STOP'),
+      pendingOrders,
+    };
   }
 }
 

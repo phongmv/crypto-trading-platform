@@ -1,9 +1,13 @@
+/**
+ * Creates a demo account (test@example.com) with a high-risk portfolio. Run: npm run seed
+ */
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import Decimal from 'decimal.js';
 
 const prisma = new PrismaClient();
 
+/** Create the demo user once; on later runs just print the existing account. */
 async function main() {
   try {
     // Check if user already exists

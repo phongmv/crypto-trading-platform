@@ -3,6 +3,7 @@ import SmartSignalCard from './SmartSignalCard';
 import PortfolioHealthCard from './PortfolioHealthCard';
 import GalaxyCard from './GalaxyCard';
 
+/** Pill button used for the tabs and the language switch. */
 function TabButton({ active, onClick, children }) {
   return (
     <button
@@ -19,6 +20,7 @@ function TabButton({ active, onClick, children }) {
   );
 }
 
+/** AI section: Smart Signal and Portfolio Health tabs with an EN/VI switch. */
 export default function AIInsightsTabs({ userId, defaultTab = 'signal' }) {
   const tabs = useMemo(
     () => [
@@ -30,6 +32,14 @@ export default function AIInsightsTabs({ userId, defaultTab = 'signal' }) {
 
   const initial = tabs.some((t) => t.id === defaultTab) ? defaultTab : tabs[0].id;
   const [activeTab, setActiveTab] = useState(initial);
+  const [lang, setLang] = useState(() => (localStorage.getItem('aiInsightsLang') === 'vi' ? 'vi' : 'en'));
+
+  /** Switch language and remember the choice in localStorage. */
+  const toggleLang = () => {
+    const next = lang === 'vi' ? 'en' : 'vi';
+    setLang(next);
+    localStorage.setItem('aiInsightsLang', next);
+  };
 
   return (
     <GalaxyCard className="overflow-hidden">
@@ -50,13 +60,16 @@ export default function AIInsightsTabs({ userId, defaultTab = 'signal' }) {
               {tab.label}
             </TabButton>
           ))}
+          <TabButton active={lang === 'vi'} onClick={toggleLang}>
+            {lang === 'vi' ? '🇬🇧 English' : '🇻🇳 Tiếng Việt'}
+          </TabButton>
         </div>
       </div>
 
       {/* Active tab content */}
       <div className="p-4 sm:p-6">
-        {activeTab === 'signal' && <SmartSignalCard />}
-        {activeTab === 'health' && <PortfolioHealthCard userId={userId} />}
+        {activeTab === 'signal' && <SmartSignalCard lang={lang} />}
+        {activeTab === 'health' && <PortfolioHealthCard userId={userId} lang={lang} />}
       </div>
     </GalaxyCard>
   );

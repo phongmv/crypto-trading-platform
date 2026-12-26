@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Environment (contains secrets)
+.env
+.env.*
+!.env.example
+
+# Build output and logs
+dist/
+*.log
+
+# OS and IDE
+.DS_Store
+.idea/
+*.iml

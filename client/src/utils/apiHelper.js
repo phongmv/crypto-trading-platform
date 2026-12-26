@@ -1,8 +1,9 @@
 /**
  * API Helper
- * Utility functions for making authenticated API calls
+ * Centralized authenticated API calls with JSON response handling
  */
 
+/** fetch() with JSON headers and the JWT from localStorage. */
 export const apiCall = async (endpoint, options = {}) => {
   const token = localStorage.getItem('token');
 
@@ -15,30 +16,38 @@ export const apiCall = async (endpoint, options = {}) => {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const config = {
-    ...options,
-    headers,
-  };
-
-  const response = await fetch(endpoint, config);
+  const response = await fetch(endpoint, { ...options, headers });
   return response;
 };
 
-export const apiGet = async (endpoint) => {
-  return apiCall(endpoint, { method: 'GET' });
-};
+/** Authenticated GET. */
+export const apiGet = (endpoint) => apiCall(endpoint, { method: 'GET' });
 
-export const apiPost = async (endpoint, body) => {
-  return apiCall(endpoint, {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
-};
+/** Authenticated POST with a JSON body. */
+export const apiPost = (endpoint, body) =>
+  apiCall(endpoint, { method: 'POST', body: JSON.stringify(body) });
 
-export const apiPut = async (endpoint, body) => {
-  return apiCall(endpoint, {
-    method: 'PUT',
-    body: JSON.stringify(body),
-  });
-};
+/** Authenticated PUT with a JSON body. */
+export const apiPut = (endpoint, body) =>
+  apiCall(endpoint, { method: 'PUT', body: JSON.stringify(body) });
 
+/**
+ * Fetch and parse JSON with content-type validation.
+ * Returns { ok, status, data } on success or { ok, status, error } on failure.
+ */
+export const apiJson = async (endpoint, options = {}) => {
+  const response = await apiCall(endpoint, options);
+
+  const contentType = response.headers.get('content-type');
+  if (!contentType || !contentType.includes('application/json')) {
+    return { ok: false, status: response.status, error: 'Server error: Invalid response format' };
+  }
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    return { ok: false, status: response.status, error: data.error || 'Request failed' };
+  }
+
+  return { ok: true, status: response.status, data };
+};

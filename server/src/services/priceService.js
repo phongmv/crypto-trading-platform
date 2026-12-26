@@ -1,234 +1,145 @@
 import WebSocket from 'ws';
 import Decimal from 'decimal.js';
+import config from '../config/index.js';
+import { SUPPORTED_SYMBOLS, toPair } from '../config/symbols.js';
 
+const { restUrl, wsUrl, reconnectInterval, maxReconnectDelay, restFallbackInterval, staleAfter } = config.binance;
+
+// Binance pair -> coin, e.g. BTCUSDT -> BTC
+const PAIR_TO_SYMBOL = Object.fromEntries(SUPPORTED_SYMBOLS.map((s) => [toPair(s), s]));
+
+/**
+ * Keeps the latest price of every supported coin in memory.
+ * Source: Binance ticker WebSocket, with REST polling as a fallback when the socket is silent.
+ */
 class PriceService {
   constructor() {
-    this.prices = {
-      BTC: new Decimal('0'),
-      ETH: new Decimal('0'),
-      SOL: new Decimal('0'),
-      XRP: new Decimal('0'),
-      ADA: new Decimal('0'),
-      DOGE: new Decimal('0'),
-      MATIC: new Decimal('0'),
-      LINK: new Decimal('0'),
-    };
+    this.prices = Object.fromEntries(SUPPORTED_SYMBOLS.map((s) => [s, new Decimal(0)]));
     this.ws = null;
     this.subscribers = [];
-    this.orderChecker = null; // Callback for checking orders
-    this.reconnectInterval = 5000;
+    this.orderChecker = null; // (symbol, price) => void, set by server.js
     this.reconnectAttempts = 0;
-    this.maxReconnectAttempts = 5;
-    this.restRefreshTimer = null;
+    this.reconnectTimer = null;
+    this.restTimer = null;
+    this.lastTickAt = 0; // time of the last WebSocket price
+    this.closed = false;
+  }
+
+  /** Seed prices once over REST, open the WebSocket and arm the REST fallback. */
+  start() {
+    this.closed = false;
+    this.seedFromRest();
+    this.connect();
+    this.restTimer = setInterval(() => {
+      if (Date.now() - this.lastTickAt > staleAfter) this.seedFromRest();
+    }, restFallbackInterval);
   }
 
   /**
-   * Start the Binance WebSocket connection
+   * External API: GET https://api.binance.com/api/v3/ticker/price?symbols=[...]
+   * Fetches the last price of all pairs in one call. Failures are ignored: the next
+   * poll or WebSocket tick supplies the price.
    */
-  start() {
-    // Seed initial prices so UI doesn't show all zeros
-    this.seedFromRest().catch(() => {});
-
-    // Periodic REST refresh to ensure continuous realtime updates
-    // This acts as a fallback if Binance WS is blocked/silent and provides
-    // a minimum update frequency even if WS isn't delivering ticks
-    this.restRefreshTimer = setInterval(() => {
-      this.seedFromRest().catch(() => {});
-    }, 2000); // Every 2 seconds for more frequent updates
-
-    this.connect();
-  }
-
   async seedFromRest() {
     try {
-      const symbols = ['BTCUSDT','ETHUSDT','SOLUSDT','XRPUSDT','ADAUSDT','DOGEUSDT','MATICUSDT','LINKUSDT'];
-      const url = `https://api.binance.com/api/v3/ticker/price?symbols=${encodeURIComponent(JSON.stringify(symbols))}`;
-      const res = await fetch(url);
+      const pairs = encodeURIComponent(JSON.stringify(Object.keys(PAIR_TO_SYMBOL)));
+      const res = await fetch(`${restUrl}/ticker/price?symbols=${pairs}`);
       if (!res.ok) return;
-      const arr = await res.json();
-
-      const symbolMap = {
-        BTCUSDT: 'BTC',
-        ETHUSDT: 'ETH',
-        SOLUSDT: 'SOL',
-        XRPUSDT: 'XRP',
-        ADAUSDT: 'ADA',
-        DOGEUSDT: 'DOGE',
-        MATICUSDT: 'MATIC',
-        LINKUSDT: 'LINK',
-      };
-
-      for (const item of Array.isArray(arr) ? arr : []) {
-        const mapped = symbolMap[item.symbol];
-        if (!mapped) continue;
-        const price = new Decimal(String(item.price));
-        if (price.lte(0)) continue;
-        this.prices[mapped] = price;
-        this.notifySubscribers({ symbol: mapped, price: price.toString() });
-      }
-    } catch (e) {
-      // silent
+      for (const { symbol, price } of await res.json()) this.setPrice(symbol, price);
+    } catch {
+      // Network error: retried by the fallback timer.
     }
   }
 
   /**
-   * Connect to Binance WebSocket for ticker updates
+   * External API: Binance combined stream wss://stream.binance.com:9443/stream
+   * Subscribes to <pair>@ticker for every coin; Binance pushes about one tick per second.
    */
   connect() {
-    try {
-      // Binance spot market streams - ticker with best bid/ask
-      const stream = 'btcusdt@ticker/ethusdt@ticker/solusdt@ticker/xrpusdt@ticker/adausdt@ticker/dogeusdt@ticker/maticusdt@ticker/linkusdt@ticker';
-      const wsUrl = `wss://stream.binance.com:9443/stream?streams=${stream}`;
+    const streams = Object.keys(PAIR_TO_SYMBOL).map((p) => `${p.toLowerCase()}@ticker`).join('/');
+    this.ws = new WebSocket(`${wsUrl}/stream?streams=${streams}`);
 
-      this.ws = new WebSocket(wsUrl);
-
-      this.ws.on('open', () => {
-        console.log('✅ Connected to Binance WebSocket');
-        this.reconnectAttempts = 0;
-      });
-
-      this.ws.on('message', (data) => {
-        this.handleMessage(data);
-      });
-
-      this.ws.on('error', (error) => {
-        console.error('❌ WebSocket error:', error.message);
-      });
-
-      this.ws.on('close', () => {
-        console.log('⚠️  WebSocket closed. Reconnecting...');
-        this.reconnect();
-      });
-    } catch (error) {
-      console.error('Failed to connect to Binance:', error.message);
-      this.reconnect();
-    }
+    this.ws.on('open', () => {
+      console.log('Connected to Binance WebSocket');
+      this.reconnectAttempts = 0;
+    });
+    this.ws.on('message', (data) => this.handleMessage(data));
+    this.ws.on('error', (error) => console.error('Binance WebSocket error:', error.message));
+    this.ws.on('close', () => this.reconnect());
   }
 
-  /**
-   * Handle incoming WebSocket messages
-   */
-  handleMessage(data) {
+  /** Parse one ticker message; data.s is the pair and data.c the last price. */
+  handleMessage(raw) {
     try {
-      const message = JSON.parse(data);
-
-      if (message.data && message.data.s) {
-        const symbol = message.data.s;
-        const price = new Decimal(message.data.c); // Close price
-
-        // Map symbol to our trading symbols
-        const symbolMap = {
-          'BTCUSDT': 'BTC',
-          'ETHUSDT': 'ETH',
-          'SOLUSDT': 'SOL',
-          'XRPUSDT': 'XRP',
-          'ADAUSDT': 'ADA',
-          'DOGEUSDT': 'DOGE',
-          'MATICUSDT': 'MATIC',
-          'LINKUSDT': 'LINK',
-        };
-
-        const mappedSymbol = symbolMap[symbol];
-        if (mappedSymbol) {
-          this.prices[mappedSymbol] = price;
-          this.notifySubscribers({ symbol: mappedSymbol, price: price.toString() });
-        }
-      }
+      const { data } = JSON.parse(raw);
+      if (!data?.s) return;
+      this.lastTickAt = Date.now();
+      this.setPrice(data.s, data.c);
     } catch (error) {
       console.error('Error parsing WebSocket message:', error.message);
     }
   }
 
-  /**
-   * Reconnect with exponential backoff
-   */
+  /** Reconnect with exponential backoff, capped at maxReconnectDelay. */
   reconnect() {
-    if (this.reconnectAttempts < this.maxReconnectAttempts) {
-      this.reconnectAttempts++;
-      const delay = this.reconnectInterval * Math.pow(2, this.reconnectAttempts - 1);
-      console.log(`Reconnecting in ${delay}ms... (Attempt ${this.reconnectAttempts})`);
-      setTimeout(() => this.connect(), delay);
-    } else {
-      console.error('Max reconnection attempts reached');
-    }
+    if (this.closed) return;
+    const delay = Math.min(reconnectInterval * 2 ** this.reconnectAttempts, maxReconnectDelay);
+    this.reconnectAttempts++;
+    console.log(`Binance WebSocket closed, reconnecting in ${delay}ms (attempt ${this.reconnectAttempts})`);
+    this.reconnectTimer = setTimeout(() => this.connect(), delay);
   }
 
-  /**
-   * Get current price for a symbol
-   */
+  /** Store a price received for a Binance pair and tell everyone who is listening. */
+  setPrice(pair, rawPrice) {
+    const symbol = PAIR_TO_SYMBOL[pair];
+    if (!symbol) return;
+    const price = new Decimal(rawPrice);
+    if (price.lte(0)) return;
+    this.prices[symbol] = price;
+    this.notifySubscribers({ symbol, price: price.toString() });
+  }
+
+  /** Current price of a coin as a Decimal; 0 when no price has arrived yet. */
   getPrice(symbol) {
-    return this.prices[symbol] || new Decimal('0');
+    return this.prices[symbol] || new Decimal(0);
   }
 
-  /**
-   * Get all current prices
-   */
+  /** All current prices as strings: { BTC: "65000.1", ... }. */
   getAllPrices() {
-    return {
-      BTC: this.prices.BTC.toString(),
-      ETH: this.prices.ETH.toString(),
-      SOL: this.prices.SOL.toString(),
-      XRP: this.prices.XRP.toString(),
-      ADA: this.prices.ADA.toString(),
-      DOGE: this.prices.DOGE.toString(),
-      MATIC: this.prices.MATIC.toString(),
-      LINK: this.prices.LINK.toString(),
-    };
+    return Object.fromEntries(Object.entries(this.prices).map(([s, p]) => [s, p.toString()]));
   }
 
-  /**
-   * Subscribe to price updates
-   */
+  /** Register a listener for { symbol, price } updates. Returns an unsubscribe function. */
   subscribe(callback) {
     this.subscribers.push(callback);
-    // Return unsubscribe function
     return () => {
       this.subscribers = this.subscribers.filter((cb) => cb !== callback);
     };
   }
 
-  /**
-   * Notify all subscribers of price updates
-   */
+  /** Pass one price update to every subscriber, then to the pending-order checker. */
   notifySubscribers(priceUpdate) {
-    console.log(`📊 Broadcasting ${priceUpdate.symbol}: $${priceUpdate.price}`);
-
-    this.subscribers.forEach((callback) => {
+    for (const callback of this.subscribers) {
       try {
         callback(priceUpdate);
       } catch (error) {
         console.error('Error in price subscriber:', error.message);
       }
-    });
-
-    // Check if any orders need to be executed
-    if (this.orderChecker) {
-      try {
-        this.orderChecker(priceUpdate.symbol, parseFloat(priceUpdate.price));
-      } catch (error) {
-        console.error('Error checking orders:', error.message);
-      }
     }
+    this.orderChecker?.(priceUpdate.symbol, priceUpdate.price);
   }
 
-  /**
-   * Set order checker callback (called when prices update)
-   */
+  /** Set the callback that matches pending orders against each new price. */
   setOrderChecker(callback) {
     this.orderChecker = callback;
   }
 
-  /**
-   * Close WebSocket connection
-   */
+  /** Stop all timers and close the WebSocket without reconnecting. */
   close() {
-    if (this.ws) {
-      this.ws.close();
-    }
-    if (this.restRefreshTimer) {
-      clearInterval(this.restRefreshTimer);
-      this.restRefreshTimer = null;
-    }
+    this.closed = true;
+    clearInterval(this.restTimer);
+    clearTimeout(this.reconnectTimer);
+    this.ws?.close();
   }
 }
 

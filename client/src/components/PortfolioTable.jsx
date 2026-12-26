@@ -2,7 +2,10 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { getSocket } from '../utils/socket';
 import { getCryptoIcon, getCryptoColor, getCryptoBgColor } from '../utils/cryptoIcons';
 import useAnimatedNumber from './useAnimatedNumber';
+import { usePrices } from '../contexts/PriceContext';
+import { apiJson } from '../utils/apiHelper';
 
+/** One holding, with animated price and value and a glow when the price moves. */
 function PortfolioRow({ holding, price, pulseDir, showPulse, calculateGainLoss }) {
   const currentPrice = price || 0;
   const avgPrice = parseFloat(holding.avgPrice);
@@ -83,12 +86,14 @@ function PortfolioRow({ holding, price, pulseDir, showPulse, calculateGainLoss }
  */
 const PortfolioTable = ({ userId = 1 }) => {
   const [portfolio, setPortfolio] = useState([]);
-  const [prices, setPrices] = useState({});
   const [loading, setLoading] = useState(true);
   const [totalValue, setTotalValue] = useState(0);
   const [rowPulse, setRowPulse] = useState({});
   const prevPriceRef = useRef({});
 
+  const { prices } = usePrices();
+
+  /** Unrealized gain/loss of a holding in USD and percent. */
   const calculateGainLoss = (holding) => {
     const currentPrice = prices[holding.symbol] || 0;
     const avgPrice = parseFloat(holding.avgPrice);
@@ -100,108 +105,41 @@ const PortfolioTable = ({ userId = 1 }) => {
     return { gainLoss, gainLossPercent };
   };
 
+  // Track price changes for ripple effect
+  useEffect(() => {
+    for (const [symbol, price] of Object.entries(prices)) {
+      const prev = prevPriceRef.current[symbol];
+      if (typeof prev === 'number' && prev !== price) {
+        const dir = price > prev ? 'up' : 'down';
+        setRowPulse((cur) => ({
+          ...cur,
+          [symbol]: { dir, ts: Date.now() },
+        }));
+      }
+      prevPriceRef.current[symbol] = price;
+    }
+  }, [prices]);
+
   // Fetch portfolio on mount
   useEffect(() => {
     fetchPortfolio();
   }, [userId]);
 
-  // Connect to Socket.io for real-time prices and trade updates
+  // Holdings change on fills; the server signals any account change to this user only.
   useEffect(() => {
     const socket = getSocket();
-
-    socket.on('connect', () => {
-      console.log('✅ Portfolio connected to price feed');
-      // Request current prices on reconnect
-      socket.emit('request:prices');
-    });
-
-    socket.on('disconnect', () => {
-      console.log('❌ Portfolio disconnected from price feed');
-    });
-
-    // Subscribe to price updates
-    socket.on('prices:update', (priceUpdate) => {
-      const next = Number(priceUpdate.price);
-      const prev = prevPriceRef.current[priceUpdate.symbol];
-      prevPriceRef.current[priceUpdate.symbol] = next;
-
-      setPrices((p) => ({
-        ...p,
-        [priceUpdate.symbol]: next,
-      }));
-
-      if (typeof prev === 'number' && prev !== next) {
-        const dir = next > prev ? 'up' : 'down';
-        setRowPulse((cur) => ({
-          ...cur,
-          [priceUpdate.symbol]: { dir, ts: Date.now() },
-        }));
-      }
-    });
-
-    // Get initial prices
-    socket.on('prices:current', (priceData) => {
-      const numericPrices = {};
-      for (const [symbol, price] of Object.entries(priceData)) {
-        numericPrices[symbol] = Number(price);
-        prevPriceRef.current[symbol] = Number(price);
-      }
-      setPrices((prev) => ({ ...prev, ...numericPrices }));
-    });
-
-    // Listen for trade execution events and update portfolio
-    socket.on('trade:executed', (tradeData) => {
-      // If this trade belongs to the current user, update the portfolio
-      if (tradeData.userId === userId && tradeData.portfolio) {
-        // Transform the portfolio data from the socket event
-        const updatedPortfolio = tradeData.portfolio.map((holding) => ({
-          ...holding,
-          quantity: holding.quantity.toString(),
-          avgPrice: holding.avgPrice.toString(),
-        }));
-        setPortfolio(updatedPortfolio);
-        console.log('✅ Portfolio updated from trade:', tradeData);
-      }
-    });
-
-    // Listen for portfolio updates from auto-executed orders
-    socket.on('portfolio:updated', (portfolioData) => {
-      // If this portfolio update belongs to the current user, update the state
-      if (portfolioData.userId === userId) {
-        const updatedPortfolio = portfolioData.portfolio.map((holding) => ({
-          ...holding,
-          quantity: holding.quantity.toString(),
-          avgPrice: holding.avgPrice.toString(),
-        }));
-        setPortfolio(updatedPortfolio);
-        console.log('✅ Portfolio updated from auto-executed order:', portfolioData);
-      }
-    });
-
-    return () => {
-      socket.off('connect');
-      socket.off('disconnect');
-      socket.off('prices:current');
-      socket.off('prices:update');
-      socket.off('trade:executed');
-      socket.off('portfolio:updated');
-    };
+    const onAccountUpdated = () => fetchPortfolio(false);
+    socket.on('account:updated', onAccountUpdated);
+    return () => socket.off('account:updated', onAccountUpdated);
   }, [userId]);
 
-  const fetchPortfolio = async () => {
-    setLoading(true);
+  /** Load holdings; showLoader=false refreshes silently after a trade. */
+  const fetchPortfolio = async (showLoader = true) => {
+    if (showLoader) setLoading(true);
     try {
-      const response = await fetch(`/api/portfolio/${userId}`);
-
-      const contentType = response.headers.get('content-type');
-      if (!contentType || !contentType.includes('application/json')) {
-        console.error('Invalid response format for portfolio endpoint');
-        return;
-      }
-
-      const data = await response.json();
-      if (data.success) {
-        setPortfolio(data.data || []);
+      const result = await apiJson(`/api/portfolio/${userId}`);
+      if (result.ok && result.data.success) {
+        setPortfolio(result.data.data || []);
       }
     } catch (error) {
       console.error('Failed to fetch portfolio:', error);

@@ -12,6 +12,7 @@ const LoginPage = ({ onLoginSuccess }) => {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
 
+  /** Validate the form, call /auth/login or /auth/signup and store the token. */
   const handleSubmit = async (e) => {
     e.preventDefault();
     setMessage({ type: '', text: '' });
@@ -37,9 +38,9 @@ const LoginPage = ({ onLoginSuccess }) => {
 
     if (
       isSignup &&
-      !/[A-Z]/.test(password) &&
-      !/[a-z]/.test(password) &&
-      !/[0-9]/.test(password)
+      (!/[A-Z]/.test(password) ||
+      !/[a-z]/.test(password) ||
+      !/[0-9]/.test(password))
     ) {
       setMessage({
         type: 'error',

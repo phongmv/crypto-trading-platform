@@ -3,6 +3,7 @@
  * Provides SVG icons for supported cryptocurrencies
  */
 
+/** BTC icon. */
 export const CryptoBTCIcon = ({ size = 24, className = '' }) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -20,6 +21,7 @@ export const CryptoBTCIcon = ({ size = 24, className = '' }) => (
   </svg>
 );
 
+/** ETH icon. */
 export const CryptoETHIcon = ({ size = 24, className = '' }) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -35,6 +37,7 @@ export const CryptoETHIcon = ({ size = 24, className = '' }) => (
   </svg>
 );
 
+/** SOL icon. */
 export const CryptoSOLIcon = ({ size = 24, className = '' }) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -50,6 +53,7 @@ export const CryptoSOLIcon = ({ size = 24, className = '' }) => (
   </svg>
 );
 
+/** XRP icon. */
 export const CryptoXRPIcon = ({ size = 24, className = '' }) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -66,6 +70,7 @@ export const CryptoXRPIcon = ({ size = 24, className = '' }) => (
   </svg>
 );
 
+/** ADA icon. */
 export const CryptoADAIcon = ({ size = 24, className = '' }) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -80,6 +85,7 @@ export const CryptoADAIcon = ({ size = 24, className = '' }) => (
   </svg>
 );
 
+/** DOGE icon. */
 export const CryptoDOGEIcon = ({ size = 24, className = '' }) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -96,6 +102,7 @@ export const CryptoDOGEIcon = ({ size = 24, className = '' }) => (
   </svg>
 );
 
+/** MATIC icon. */
 export const CryptoMATICIcon = ({ size = 24, className = '' }) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -111,6 +118,7 @@ export const CryptoMATICIcon = ({ size = 24, className = '' }) => (
   </svg>
 );
 
+/** LINK icon. */
 export const CryptoLINKIcon = ({ size = 24, className = '' }) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"

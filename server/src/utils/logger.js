@@ -14,7 +14,9 @@ const LogLevelValues = {
   ERROR: 3,
 };
 
+/** Levelled logger (DEBUG < INFO < WARN < ERROR) writing JSON or plain text. */
 class Logger {
+  /** Read the minimum level from the configuration. */
   constructor() {
     this.level = LogLevelValues[config.logging.level.toUpperCase()] || LogLevelValues.INFO;
   }

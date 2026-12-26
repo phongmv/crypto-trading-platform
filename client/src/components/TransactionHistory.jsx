@@ -1,30 +1,35 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { apiGet } from '../utils/apiHelper';
 import { getSocket } from '../utils/socket';
+import { SUPPORTED_CRYPTOS } from '../utils/constants';
 
-const SYMBOLS = ['ALL', 'BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'DOGE', 'MATIC', 'LINK'];
+const SYMBOLS = ['ALL', ...SUPPORTED_CRYPTOS];
 const TYPES = ['ALL', 'BUY', 'SELL'];
 const STATUSES = ['ALL', 'COMPLETED', 'PENDING', 'CANCELLED'];
 
+/** Number with 2 decimals; invalid values become 0. */
 function formatMoney(value) {
   const num = Number.parseFloat(value);
   const safe = Number.isFinite(num) ? num : 0;
   return safe.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/** Coin quantity with 8 decimals. */
 function formatQty(value) {
   const num = Number.parseFloat(value);
   const safe = Number.isFinite(num) ? num : 0;
   return safe.toFixed(8);
 }
 
+/** Local date and time, or empty when invalid. */
 function formatDate(value) {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleString();
 }
 
-export default function TransactionHistory({ refreshKey = 0 }) {
+/** Paginated trade history with filters; new trades appear live over the socket. */
+export default function TransactionHistory() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [page, setPage] = useState(1);
@@ -56,6 +61,7 @@ export default function TransactionHistory({ refreshKey = 0 }) {
   }, [page, limit, symbolFilter, typeFilter]);
 
   useEffect(() => {
+    /** Load the current page from GET /api/transactions. */
     const fetchTransactions = async () => {
       setLoading(true);
       setError('');
@@ -101,11 +107,12 @@ export default function TransactionHistory({ refreshKey = 0 }) {
     };
 
     fetchTransactions();
-  }, [queryString, refreshKey, statusFilter]);
+  }, [queryString, statusFilter]);
 
   useEffect(() => {
     const socket = getSocket();
 
+    /** Insert a new trade at the top of page 1 when it matches the filters. */
     const onTxnCreated = (payload) => {
       const txn = payload?.transaction;
       if (!txn?.id) return;
@@ -221,13 +228,14 @@ export default function TransactionHistory({ refreshKey = 0 }) {
               <th className="px-6 py-3 text-right text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Price</th>
               <th className="px-6 py-3 text-right text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Amount</th>
               <th className="px-6 py-3 text-right text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Total</th>
+              <th className="px-6 py-3 text-right text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Fee</th>
               <th className="px-6 py-3 text-left text-xs font-semibold text-galaxy-muted uppercase tracking-wider">Status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/5">
             {loading ? (
               <tr>
-                <td colSpan={8} className="px-6 py-10">
+                <td colSpan={9} className="px-6 py-10">
                   <div className="flex items-center justify-center">
                     <div className="loader-accretion" />
                   </div>
@@ -235,7 +243,7 @@ export default function TransactionHistory({ refreshKey = 0 }) {
               </tr>
             ) : (result.data || []).length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-6 py-10 text-center text-galaxy-muted">
+                <td colSpan={9} className="px-6 py-10 text-center text-galaxy-muted">
                   No transactions yet.
                 </td>
               </tr>
@@ -269,6 +277,7 @@ export default function TransactionHistory({ refreshKey = 0 }) {
                     <td className="px-6 py-4 text-right font-mono tabular-nums text-white">${formatMoney(t.price)}</td>
                     <td className="px-6 py-4 text-right font-mono tabular-nums text-white">{formatQty(t.amount)}</td>
                     <td className="px-6 py-4 text-right font-mono tabular-nums text-galaxy-cyan">${formatMoney(t.total)}</td>
+                    <td className="px-6 py-4 text-right font-mono tabular-nums text-galaxy-muted">${Number(t.fee || 0).toFixed(4)}</td>
                     <td className="px-6 py-4 text-left">
                       <div className="flex items-center gap-2">
                         <span className={`w-2 h-2 rounded-full ${dot}`} />

@@ -1,289 +1,230 @@
-import { PrismaClient } from '@prisma/client';
-import Decimal from 'decimal.js';
-import dotenv from 'dotenv';
+/**
+ * Portfolio Health: risk score (0-100), 1-day 95% VaR and suggested actions. All numbers are
+ * computed here; the AI only words the assessment.
+ * score = 50% volatility + 30% concentration + 20% correlation to BTC.
+ */
+import prisma from '../db.js';
+import priceService from './priceService.js';
+import marketDataService from './marketDataService.js';
+import { chatJson, isGroqConfigured } from './groqClient.js';
 
-dotenv.config();
+const CACHE_TTL = 5 * 60 * 1000;
+// Used when a coin has no recent candles (e.g. delisted pair): assume typical altcoin risk.
+const FALLBACK_VOL = 6;
+const FALLBACK_CORR = 0.7;
+const Z_95 = 1.65;
 
-const prisma = new PrismaClient();
+/** Round to d decimals; non-finite values become 0. */
+const round = (x, d = 2) => Number((Number.isFinite(x) ? x : 0).toFixed(d));
+/** Limit a value to the 0-100 range. */
+const clamp = (x) => Math.max(0, Math.min(100, x));
 
+/** Score -> LOW (< 30), MEDIUM (< 60) or HIGH. */
+function riskLabel(score) {
+  if (score < 30) return 'LOW';
+  if (score < 60) return 'MEDIUM';
+  return 'HIGH';
+}
+
+/** Up to 3 suggestions from fixed rules, used when the AI is unavailable. */
+function ruleBasedActions({ positions, cryptoExposure, maxWeight, maxWeightSymbol, risk }) {
+  const actions = [];
+  if (maxWeight > 40) {
+    actions.push(`Trim ${maxWeightSymbol} from ${maxWeight.toFixed(0)}% toward 25–30% of total equity to cut single-asset risk.`);
+  }
+  if (cryptoExposure > 85) {
+    actions.push('Keep at least 15–20% in cash so you can buy dips and survive drawdowns.');
+  }
+  for (const p of positions.filter((x) => x.pnlPercent <= -15)) {
+    actions.push(`${p.symbol} is down ${Math.abs(p.pnlPercent).toFixed(1)}% — decide on a stop-loss level instead of holding blindly.`);
+  }
+  if (cryptoExposure < 10) {
+    actions.push('Portfolio is mostly cash — risk is low; scale in gradually if you want market exposure.');
+  }
+  if (actions.length === 0) {
+    actions.push(risk.label === 'HIGH'
+      ? 'Reduce position sizes in the most volatile coins to lower daily swings.'
+      : 'Allocation looks balanced — set conditional orders to lock in gains or limit losses.');
+  }
+  return actions.slice(0, 3);
+}
+
+/** Computes and caches the health report of each user. */
 class PortfolioHealthService {
+  /** cache: userId -> { data, ts }, valid for CACHE_TTL. */
   constructor() {
-    // Groq API key
-    this.groqApiKey = process.env.GROQ_API_KEY;
-    if (!this.groqApiKey) {
-      console.warn('⚠️  GROQ_API_KEY not set in server/.env file');
-    }
-
-    // Default Groq model (can override via env)
-    this.groqModel = process.env.GROQ_MODEL || 'llama-3.1-8b-instant';
-
-    this.healthCache = new Map(); // In-memory cache for 5 minutes
-    this.CACHE_TTL = 5 * 60 * 1000; // 5 minutes in milliseconds
+    this.cache = new Map();
   }
 
-  /**
-   * Get the portfolio health check with AI analysis
-   * Input: userId, current prices
-   * Output: portfolio allocation percentages + AI risk assessment
-   */
-  async getPortfolioHealth(userId, currentPrices) {
-    const cacheKey = String(userId);
+  /** Full payload of GET /api/portfolio/:userId/health. */
+  async getPortfolioHealth(userId) {
+    const cached = this.cache.get(String(userId));
+    if (cached && Date.now() - cached.ts < CACHE_TTL) return cached.data;
 
-    // Check cache first
-    const cached = this.getFromCache(cacheKey);
-    if (cached) {
-      console.log('📦 Portfolio health loaded from cache for user:', userId);
-      return cached;
-    }
+    const user = await prisma.user.findUnique({ where: { id: userId }, include: { Portfolio: true } });
+    if (!user) throw new Error('User not found');
 
-    try {
-      // Step 1: Fetch user portfolio
-      const user = await prisma.user.findUnique({
-        where: { id: userId },
-        include: { Portfolio: true },
-      });
+    const snapshot = await marketDataService.getSnapshot();
+    const cash = Number(user.balance.toString());
 
-      if (!user) {
-        throw new Error('User not found');
-      }
-
-      // Step 2: Calculate portfolio allocation
-      const portfolioData = this.calculatePortfolioAllocation(user.Portfolio, currentPrices);
-
-      // Empty portfolio: return a friendly response without calling AI
-      if (!user.Portfolio || user.Portfolio.length === 0) {
-        const result = {
-          userId,
-          portfolioAllocation: {},
-          totalValue: '0',
-          marketTrend: this.determineMarketTrend(currentPrices),
-          aiAnalysis: {
-            text: 'Your portfolio is empty. Place your first trade (you have a $10,000 virtual balance) and come back for a health check.',
-            maxConcentration: 0,
-            holdingCount: 0,
-            isEmptyPortfolio: true,
-          },
-          timestamp: new Date().toISOString(),
-        };
-
-        this.saveToCache(cacheKey, result);
-        return result;
-      }
-
-      // Step 3: Determine market trend
-      const marketTrend = this.determineMarketTrend(currentPrices);
-
-      // Step 4: Call Groq AI for risk assessment
-      const aiAnalysis = await this.getAIRiskAssessment(portfolioData, marketTrend);
-
-      // Step 5: Prepare response
+    if (user.Portfolio.length === 0) {
       const result = {
-        userId,
-        portfolioAllocation: portfolioData.allocation,
-        totalValue: portfolioData.totalValue,
-        marketTrend,
-        aiAnalysis,
+        isEmptyPortfolio: true,
+        totalEquity: round(cash),
+        cash: round(cash),
+        cryptoValue: 0,
+        cryptoExposure: 0,
+        positions: [],
+        marketRegime: snapshot.regime,
+        risk: { score: 0, label: 'LOW' },
+        assessment: 'Your portfolio is 100% cash. Place a trade and come back for a health check.',
+        actions: [],
+        aiAvailable: false,
         timestamp: new Date().toISOString(),
       };
-
-      this.saveToCache(cacheKey, result);
+      this.cache.set(String(userId), { data: result, ts: Date.now() });
       return result;
-    } catch (error) {
-      console.error('Error in getPortfolioHealth:', error);
-      throw error;
     }
-  }
 
-  /**
-   * Calculate portfolio allocation percentages
-   * Returns allocation map and total portfolio value
-   */
-  calculatePortfolioAllocation(holdings, currentPrices) {
-    const allocation = {};
-    let totalValue = new Decimal('0');
-
-    // Calculate total portfolio value in USDT
-    holdings.forEach((holding) => {
-      const quantity = new Decimal(holding.quantity.toString());
-      const price = new Decimal(currentPrices[holding.symbol] || '0');
-      const holdingValue = quantity.times(price);
-      totalValue = totalValue.plus(holdingValue);
-
-      allocation[holding.symbol] = {
-        quantity: quantity.toString(),
-        currentPrice: price.toString(),
-        value: holdingValue.toString(),
-      };
-    });
-
-    // Calculate percentages
-    const percentages = {};
-    Object.entries(allocation).forEach(([symbol, data]) => {
-      if (totalValue.gt(0)) {
-        const percentage = new Decimal(data.value).div(totalValue).times(100);
-        percentages[symbol] = parseFloat(percentage.toFixed(2));
-      } else {
-        percentages[symbol] = 0;
-      }
-    });
-
-    return {
-      allocation: percentages,
-      totalValue: totalValue.toString(),
-      holdingsCount: holdings.length,
-    };
-  }
-
-  /**
-   * Determine market trend based on current prices
-   * Simplified: compares with a baseline (can be enhanced with historical data)
-   */
-  determineMarketTrend(currentPrices) {
-    // This is a simplified version
-    // In production, you'd compare with historical prices
-    const avgPrice = Object.values(currentPrices).reduce((a, b) => a + b, 0) / Object.keys(currentPrices).length;
-
-    // If prices are above a threshold, consider it bullish
-    const bullishCount = Object.values(currentPrices).filter(p => p > avgPrice).length;
-
-    if (bullishCount > Object.keys(currentPrices).length / 2) {
-      return 'Bullish';
-    } else {
-      return 'Bearish';
-    }
-  }
-
-  /**
-   * Get AI risk assessment from Groq
-   * Sends preprocessed portfolio data to avoid token waste
-   */
-  async getAIRiskAssessment(portfolioData, marketTrend) {
-    try {
-      // Prepare concise data for AI
-      const entries = Object.entries(portfolioData.allocation);
-      const topHoldings = entries
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 5)
-        .map(([symbol, percentage]) => `${symbol}: ${percentage}%`)
-        .join(', ');
-
-      const maxConcentration = entries.length > 0 ? Math.max(...entries.map(([, pct]) => pct)) : 0;
-      const holdingCount = portfolioData.holdingsCount;
-
-      const system =
-        'You are a professional Crypto Risk Advisor. Analyze the user\'s portfolio allocation percentages and the market trend. ' +
-        'Return ONE impactful sentence in English: first state the risk level, then give ONE specific action-oriented advice. ' +
-        'Be concise, witty, and professional.';
-
-      const user = `Portfolio allocation: ${topHoldings}\nMax concentration: ${maxConcentration.toFixed(1)}%\nNumber of holdings: ${holdingCount}\nMarket trend: ${marketTrend}`;
-
-      const text = await this.callGroqChat({ system, user });
-
+    const rawPositions = user.Portfolio.map((p) => {
+      const quantity = Number(p.quantity.toString());
+      const avgPrice = Number(p.avgPrice.toString());
+      const price = Number(priceService.getPrice(p.symbol).toString());
+      const ind = snapshot.indicators[p.symbol];
+      const hasData = ind && !ind.stale;
       return {
-        text,
-        maxConcentration: parseFloat(maxConcentration.toFixed(2)),
-        holdingCount,
+        symbol: p.symbol,
+        quantity,
+        avgPrice,
+        price,
+        value: quantity * price,
+        pnl: quantity * (price - avgPrice),
+        pnlPercent: avgPrice ? ((price - avgPrice) / avgPrice) * 100 : 0,
+        dailyVolatility: hasData ? ind.dailyVolatility : FALLBACK_VOL,
+        correlationToBTC: hasData ? (ind.correlationToBTC ?? FALLBACK_CORR) : FALLBACK_CORR,
+        estimated: !hasData,
       };
-    } catch (error) {
-      console.error('Error calling Groq API:', error);
-
-      if (!this.groqApiKey) {
-        throw new Error('GROQ_API_KEY_MISSING: Please set GROQ_API_KEY in server/.env');
-      }
-
-      throw new Error(`Failed to get AI assessment: ${error.message}`);
-    }
-  }
-
-  /**
-   * Call Groq Chat Completions API.
-   * Docs: https://console.groq.com/docs
-   */
-  async callGroqChat({ system, user }) {
-    if (!this.groqApiKey) {
-      throw new Error('GROQ_API_KEY_MISSING');
-    }
-
-    const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${this.groqApiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: this.groqModel,
-        temperature: 0.6,
-        max_tokens: 80,
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: user },
-        ],
-      }),
     });
 
-    if (!resp.ok) {
-      const bodyText = await resp.text().catch(() => '');
-      throw new Error(`Groq API error ${resp.status}: ${bodyText}`);
-    }
+    const cryptoValue = rawPositions.reduce((s, p) => s + p.value, 0);
+    const totalEquity = cash + cryptoValue;
+    const positions = rawPositions
+      .map((p) => ({ ...p, weight: totalEquity ? (p.value / totalEquity) * 100 : 0 }))
+      .sort((a, b) => b.value - a.value);
 
-    const data = await resp.json();
-    const content = data?.choices?.[0]?.message?.content;
-    if (!content) {
-      throw new Error('Groq API returned an empty response');
-    }
+    const cryptoExposure = totalEquity ? (cryptoValue / totalEquity) * 100 : 0;
+    const top = positions[0];
+    const maxWeight = top?.weight ?? 0;
 
-    return String(content).trim();
-  }
+    // Weighted-sum volatility assumes coins move together — a conservative upper bound.
+    const portfolioVolatility = positions.reduce((s, p) => s + (p.weight / 100) * p.dailyVolatility, 0);
+    const var95 = (Z_95 * portfolioVolatility / 100) * totalEquity;
+    const weightedCorrelation = cryptoValue
+      ? positions.reduce((s, p) => s + (p.value / cryptoValue) * p.correlationToBTC, 0)
+      : 0;
+    const totalPnl = positions.reduce((s, p) => s + p.pnl, 0);
+    const costBasis = positions.reduce((s, p) => s + p.quantity * p.avgPrice, 0);
 
-  /**
-   * Cache management - Save to cache
-   */
-  saveToCache(userId, data) {
-    this.healthCache.set(userId, {
-      data,
-      timestamp: Date.now(),
+    const components = {
+      volatility: clamp((portfolioVolatility / 5) * 100),
+      concentration: clamp((maxWeight / 50) * 100),
+      correlation: clamp(weightedCorrelation * cryptoExposure),
+    };
+    const score = Math.round(0.5 * components.volatility + 0.3 * components.concentration + 0.2 * components.correlation);
+    const risk = {
+      score,
+      label: riskLabel(score),
+      components: Object.fromEntries(Object.entries(components).map(([k, v]) => [k, Math.round(v)])),
+    };
+
+    const metrics = {
+      portfolioVolatility: round(portfolioVolatility),
+      var95: round(var95),
+      var95Percent: round(Z_95 * portfolioVolatility),
+      maxWeight: round(maxWeight),
+      maxWeightSymbol: top?.symbol ?? null,
+      weightedCorrelation: round(weightedCorrelation),
+      totalPnl: round(totalPnl),
+      totalPnlPercent: round(costBasis ? (totalPnl / costBasis) * 100 : 0),
+    };
+
+    const fallbackActions = ruleBasedActions({
+      positions, cryptoExposure, maxWeight, maxWeightSymbol: top?.symbol, risk,
+    });
+    const ai = await this.explain({
+      cash, totalEquity, cryptoExposure, positions, metrics, risk,
+      regime: snapshot.regime, indicators: snapshot.indicators,
     });
 
-    // Set timeout to clear cache after TTL
-    setTimeout(() => {
-      this.healthCache.delete(userId);
-      console.log('🗑️  Cache expired for user:', userId);
-    }, this.CACHE_TTL);
+    const result = {
+      isEmptyPortfolio: false,
+      totalEquity: round(totalEquity),
+      cash: round(cash),
+      cryptoValue: round(cryptoValue),
+      cryptoExposure: round(cryptoExposure),
+      positions: positions.map((p) => ({
+        ...p,
+        value: round(p.value),
+        weight: round(p.weight),
+        pnl: round(p.pnl),
+        pnlPercent: round(p.pnlPercent),
+      })),
+      metrics,
+      marketRegime: snapshot.regime,
+      risk,
+      assessment: ai?.assessment ||
+        `Risk is ${risk.label.toLowerCase()} (${score}/100): ${cryptoExposure.toFixed(0)}% of equity in crypto, ` +
+        `a typical bad day (95%) could cost about $${metrics.var95.toFixed(0)}.`,
+      actions: ai?.actions?.length ? ai.actions : fallbackActions,
+      aiAvailable: Boolean(ai),
+      timestamp: new Date().toISOString(),
+    };
+
+    this.cache.set(String(userId), { data: result, ts: Date.now() });
+    return result;
   }
 
-  /**
-   * Cache management - Get from cache
-   */
-  getFromCache(userId) {
-    const cached = this.healthCache.get(userId);
+  /** Ask Groq for an assessment and actions. Returns null when AI is unavailable. */
+  async explain({ cash, totalEquity, cryptoExposure, positions, metrics, risk, regime, indicators }) {
+    if (!isGroqConfigured()) return null;
 
-    if (!cached) return null;
+    const rows = positions
+      .map((p) => `${p.symbol}: weight=${p.weight.toFixed(1)}% of equity, P&L=${p.pnlPercent.toFixed(1)}%, ` +
+        `vol=${p.dailyVolatility}%/day, corrBTC=${p.correlationToBTC}`)
+      .join('\n');
+    const universe = Object.values(indicators)
+      .filter((i) => !i.stale)
+      .map((i) => `${i.symbol}(corrBTC=${i.correlationToBTC}, vol=${i.dailyVolatility}%)`)
+      .join(', ');
 
-    const now = Date.now();
-    const age = now - cached.timestamp;
+    const system =
+      'You are a crypto portfolio risk advisor for a paper-trading user. All metrics below are already computed; ' +
+      'do NOT recompute or invent numbers, and do not change the risk label. ' +
+      'Express targets only as percentages of total equity — never compute dollar amounts. ' +
+      'Every tradable coin is listed with its correlation to BTC; do not call a coin diversifying unless its corrBTC < 0.5. ' +
+      'Return JSON: {"assessment": "2 sentences explaining the risk level using the given numbers", ' +
+      '"actions": ["2-3 specific, actionable steps referencing coins and target percentages"]}';
+    const user =
+      `Total equity: $${totalEquity.toFixed(2)} (cash $${cash.toFixed(2)}, crypto ${cryptoExposure.toFixed(1)}%)\n` +
+      `Risk score: ${risk.score}/100 (${risk.label})\n` +
+      `Portfolio daily volatility: ${metrics.portfolioVolatility}%, 1-day VaR95: $${metrics.var95}\n` +
+      `Weighted correlation to BTC: ${metrics.weightedCorrelation}\n` +
+      `Unrealized P&L: $${metrics.totalPnl} (${metrics.totalPnlPercent}%)\n` +
+      `Market regime (BTC trend): ${regime}\nPositions:\n${rows}\nTradable coins: ${universe}`;
 
-    if (age > this.CACHE_TTL) {
-      this.healthCache.delete(userId);
+    try {
+      const data = await chatJson({ system, user, temperature: 0.3, maxTokens: 400 });
+      const actions = Array.isArray(data.actions) ? data.actions.map(String).filter(Boolean).slice(0, 3) : [];
+      return { assessment: String(data.assessment || '').trim() || null, actions };
+    } catch (e) {
+      console.error('Portfolio health explanation failed:', e.message);
       return null;
     }
-
-    return cached.data;
   }
 
-  /**
-   * Clear cache for a specific user (useful when portfolio changes)
-   */
+  /** Forget a user's report; called after each fill because the holdings changed. */
   clearCache(userId) {
-    this.healthCache.delete(String(userId));
-    console.log('🧹 Cache cleared for user:', userId);
-  }
-
-  /**
-   * Invalidate cache for all users (on major system changes)
-   */
-  clearAllCache() {
-    this.healthCache.clear();
-    console.log('🧹 All cache cleared');
+    this.cache.delete(String(userId));
   }
 }
 

@@ -9,7 +9,7 @@ import { getSocket } from '../utils/socket';
  * Subscribes to Socket.io price feed for live updates
  * Persists data for each crypto symbol separately
  */
-const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
+const TradingChart = ({ symbol = 'BTC', height = 400, orders = [] }) => {
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const seriesRef = useRef(null);
@@ -30,13 +30,8 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
   const [localTime, setLocalTime] = useState('');
   const [chartMode, setChartMode] = useState('area'); // area, line
 
-  // Chart color scheme (dark theme only)
+  // Series colors (dark theme only)
   const colorScheme = {
-    background: '#0f172a',
-    textColor: '#d1d5db',
-    gridColor: '#1e293b',
-    upColor: '#10b981',
-    downColor: '#ef4444',
     lineColor: '#3b82f6',
     areaColor: 'rgba(59, 130, 246, 0.1)',
   };
@@ -85,6 +80,7 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
     return series;
   };
 
+  /** Append a price point (max 200 per coin); ticks within the same second overwrite. */
   const updateChart = (price) => {
     const series = seriesRef.current;
     if (!series) return;
@@ -170,6 +166,7 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
       chart.timeScale().fitContent();
     }
 
+    // Keep the chart as wide as its container.
     const handleResize = () => {
       if (containerRef.current && chartRef.current) {
         chartRef.current.applyOptions({ width: containerRef.current.clientWidth });
@@ -180,6 +177,7 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
     const socket = getSocket();
     socketRef.current = socket;
 
+    // Live prices: snapshot on connect, then one event per tick.
     const onConnect = () => {
       setIsConnected(true);
       socket.emit('request:prices');
@@ -225,6 +223,25 @@ const TradingChart = ({ symbol = 'BTC', height = 400 }) => {
       }
     };
   }, [symbol, height, chartMode]);
+
+  // Dashed lines for this symbol's open orders, like an exchange chart.
+  useEffect(() => {
+    const series = seriesRef.current;
+    if (!series) return undefined;
+    const lines = orders
+      .filter((o) => o.symbol === symbol)
+      .map((o) => series.createPriceLine({
+        price: Number(o.price),
+        color: o.side === 'BUY' ? '#22d3ee' : '#f472b6',
+        lineWidth: 1,
+        lineStyle: 2,
+        axisLabelVisible: true,
+        title: `${o.type === 'STOP' ? 'Stop' : 'Limit'} ${o.side} ${Number(o.quantity)}`,
+      }));
+    return () => lines.forEach((l) => {
+      try { series.removePriceLine(l); } catch (_) { /* series already removed */ }
+    });
+  }, [orders, symbol, height, chartMode]);
 
   return (
     <div className="w-full">

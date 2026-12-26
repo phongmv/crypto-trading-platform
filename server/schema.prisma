@@ -35,6 +35,7 @@ model Portfolio {
 enum OrderType {
   MARKET
   LIMIT
+  STOP
 }
 
 enum OrderCondition {
@@ -49,9 +50,14 @@ model PendingOrder {
   type        OrderType      @default(LIMIT)
   tradeType   TradeType
   condition   OrderCondition
-  targetPrice Decimal
-  quantity    Decimal
-  status      OrderStatus    @default(ACTIVE)
+  targetPrice  Decimal
+  quantity     Decimal
+  locked       Decimal        @default(0)
+  status       OrderStatus    @default(ACTIVE)
+  filledPrice  Decimal?
+  filledAt     DateTime?
+  fee          Decimal?
+  rejectReason String?        @db.VarChar(255)
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
   User        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -70,6 +76,7 @@ enum OrderStatus {
   ACTIVE
   FILLED
   CANCELLED
+  REJECTED
 }
 
 model Transaction {
@@ -81,6 +88,8 @@ model Transaction {
   price     Decimal
   amount    Decimal
   total     Decimal
+  fee       Decimal           @default(0)
+  orderId   Int?
   status    TransactionStatus
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt

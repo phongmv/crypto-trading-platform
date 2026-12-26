@@ -1,312 +1,179 @@
-import { PrismaClient } from '@prisma/client';
 import Decimal from 'decimal.js';
 import priceService from './priceService.js';
+import prisma from '../db.js';
+import config from '../config/index.js';
 
-const prisma = new PrismaClient();
+/** Fee charged on every fill (0.001 = 0.1%). */
+export const FEE_RATE = new Decimal(config.trading.takerFee);
+/** Smallest order value accepted, in USDT. */
+export const MIN_NOTIONAL = new Decimal(config.trading.minOrderSize);
 
+/** Business-rule violation; returned to the client as HTTP 400. */
+export class TradeError extends Error {
+  constructor(message) {
+    super(message);
+    this.status = 400;
+  }
+}
+
+/** Convert a Prisma Decimal, string or number to decimal.js without losing precision. */
+const dec = (v) => new Decimal(v.toString());
+
+/** Account maths and settlement: available funds, fills, portfolio and transaction history. */
 class TradeService {
-  constructor() {
-    // No background polling here; automatic orders are handled by OrderService.
+  /**
+   * Balances net of funds reserved by ACTIVE orders.
+   * Pass a transaction client to read consistently inside a $transaction.
+   */
+  async getAvailability(userId, tx = prisma) {
+    const [user, portfolio, orders] = await Promise.all([
+      tx.user.findUnique({ where: { id: userId } }),
+      tx.portfolio.findMany({ where: { userId } }),
+      tx.pendingOrder.findMany({ where: { userId, status: 'ACTIVE' } }),
+    ]);
+    if (!user) throw new TradeError('User not found');
+
+    let lockedQuote = new Decimal(0);
+    const lockedBase = {};
+    for (const o of orders) {
+      if (o.tradeType === 'BUY') lockedQuote = lockedQuote.plus(dec(o.locked));
+      else lockedBase[o.symbol] = (lockedBase[o.symbol] || new Decimal(0)).plus(dec(o.locked));
+    }
+
+    const balance = dec(user.balance);
+    const holdings = {};
+    for (const p of portfolio) {
+      const quantity = dec(p.quantity);
+      const locked = lockedBase[p.symbol] || new Decimal(0);
+      holdings[p.symbol] = { quantity, locked, available: Decimal.max(quantity.minus(locked), 0), avgPrice: dec(p.avgPrice) };
+    }
+
+    return { balance, lockedQuote, available: Decimal.max(balance.minus(lockedQuote), 0), holdings };
   }
 
-  /**
-   * Execute a trade (BUY or SELL)
-   * Atomicity: balance check → deduction → portfolio update
-   */
-  async executeTrade(userId, symbol, type, quantity, price) {
-    try {
-      if (new Decimal(quantity).lte(0)) {
-        throw new Error('Quantity must be greater than 0');
-      }
-
-      if (new Decimal(price).lte(0)) {
-        throw new Error('Price must be greater than 0');
-      }
-
-      const result = await prisma.$transaction(async (tx) => {
-        const user = await tx.user.findUnique({ where: { id: userId } });
-        if (!user) throw new Error('User not found');
-
-        const userBalance = new Decimal(user.balance.toString());
-        const orderQuantity = new Decimal(quantity.toString());
-        const orderPrice = new Decimal(price.toString());
-        const totalCost = orderQuantity.times(orderPrice);
-
-        if (type === 'BUY') {
-          if (userBalance.lt(totalCost)) {
-            throw new Error('Insufficient balance for this trade');
-          }
-
-          const newBalance = userBalance.minus(totalCost);
-          await tx.user.update({ where: { id: userId }, data: { balance: newBalance } });
-
-          const existingPortfolio = await tx.portfolio.findFirst({ where: { userId, symbol } });
-          if (existingPortfolio) {
-            const oldQuantity = new Decimal(existingPortfolio.quantity.toString());
-            const oldAvgPrice = new Decimal(existingPortfolio.avgPrice.toString());
-            const newQuantity = oldQuantity.plus(orderQuantity);
-            const newAvgPrice = oldQuantity
-              .times(oldAvgPrice)
-              .plus(orderQuantity.times(orderPrice))
-              .dividedBy(newQuantity);
-
-            await tx.portfolio.update({
-              where: { id: existingPortfolio.id },
-              data: { quantity: newQuantity, avgPrice: newAvgPrice },
-            });
-          } else {
-            await tx.portfolio.create({
-              data: { userId, symbol, quantity: orderQuantity, avgPrice: orderPrice },
-            });
-          }
-
-          const txn = await tx.transaction.create({
-            data: {
-              userId,
-              symbol,
-              type: 'BUY',
-              orderType: 'MARKET',
-              price: orderPrice,
-              amount: orderQuantity,
-              total: totalCost,
-              status: 'COMPLETED',
-            },
-          });
-
-          return {
-            success: true,
-            transactionId: txn.id,
-            type: 'BUY',
-            symbol,
-            quantity: orderQuantity.toString(),
-            price: orderPrice.toString(),
-            total: totalCost.toString(),
-            newBalance: newBalance.toString(),
-            createdAt: txn.createdAt,
-          };
-        }
-
-        if (type === 'SELL') {
-          const portfolio = await tx.portfolio.findFirst({ where: { userId, symbol } });
-          if (!portfolio) throw new Error(`No ${symbol} in portfolio to sell`);
-
-          const portfolioQuantity = new Decimal(portfolio.quantity.toString());
-          if (portfolioQuantity.lt(orderQuantity)) {
-            throw new Error(`Insufficient ${symbol} quantity`);
-          }
-
-          const proceeds = orderQuantity.times(orderPrice);
-          const newBalance = userBalance.plus(proceeds);
-
-          await tx.user.update({ where: { id: userId }, data: { balance: newBalance } });
-
-          const newQuantity = portfolioQuantity.minus(orderQuantity);
-          if (newQuantity.isZero()) {
-            await tx.portfolio.delete({ where: { id: portfolio.id } });
-          } else {
-            await tx.portfolio.update({ where: { id: portfolio.id }, data: { quantity: newQuantity } });
-          }
-
-          const txn = await tx.transaction.create({
-            data: {
-              userId,
-              symbol,
-              type: 'SELL',
-              orderType: 'MARKET',
-              price: orderPrice,
-              amount: orderQuantity,
-              total: proceeds,
-              status: 'COMPLETED',
-            },
-          });
-
-          return {
-            success: true,
-            transactionId: txn.id,
-            type: 'SELL',
-            symbol,
-            quantity: orderQuantity.toString(),
-            price: orderPrice.toString(),
-            total: proceeds.toString(),
-            newBalance: newBalance.toString(),
-            createdAt: txn.createdAt,
-          };
-        }
-
-        throw new Error('Invalid trade type. Must be BUY or SELL');
-      });
-
-      return result;
-    } catch (error) {
-      console.error('Trade execution error:', error.message);
-      throw error;
+  /** Throw when quantity x price is below the minimum order value. */
+  assertMinNotional(quantity, price) {
+    if (dec(quantity).times(price).lt(MIN_NOTIONAL)) {
+      throw new TradeError(`Order value must be at least $${MIN_NOTIONAL.toString()}`);
     }
   }
 
   /**
-   * Execute a market order (used by /api/orders/market)
+   * Settle a fill inside an existing transaction: moves cash/coins, charges the fee,
+   * records a Transaction row. Caller must already have released this order's own lock
+   * (e.g. by marking it FILLED) so availability reflects only other orders.
    */
-  async executeMarketOrder(userId, symbol, type, amount) {
-    try {
-      const currentPrice = priceService.getPrice(symbol);
-      if (currentPrice.isZero()) throw new Error(`No price data available for ${symbol}`);
+  async applyFill(tx, { userId, symbol, side, quantity, price, orderType = 'MARKET', orderId = null }) {
+    const qty = dec(quantity);
+    const px = dec(price);
+    if (qty.lte(0)) throw new TradeError('Quantity must be greater than 0');
+    if (px.lte(0)) throw new TradeError(`No price data available for ${symbol}`);
 
-      if (new Decimal(amount).lte(0)) throw new Error('Amount must be greater than 0');
+    const gross = qty.times(px);
+    const fee = gross.times(FEE_RATE);
+    const avail = await this.getAvailability(userId, tx);
 
-      const result = await prisma.$transaction(async (tx) => {
-        const user = await tx.user.findUnique({ where: { id: userId } });
-        if (!user) throw new Error('User not found');
+    let newBalance;
+    if (side === 'BUY') {
+      const cost = gross.plus(fee);
+      if (avail.available.lt(cost)) {
+        throw new TradeError(`Insufficient available balance: need $${cost.toFixed(2)}, have $${avail.available.toFixed(2)}`);
+      }
+      newBalance = avail.balance.minus(cost);
 
-        const userBalance = new Decimal(user.balance.toString());
-        const orderAmount = new Decimal(amount);
-        const orderPrice = currentPrice;
-        const totalCost = orderAmount.times(orderPrice);
+      // Average price is weighted by quantity and includes the fee.
 
-        if (type === 'BUY') {
-          if (userBalance.lt(totalCost)) throw new Error('Insufficient balance for this order');
+      const existing = await tx.portfolio.findFirst({ where: { userId, symbol } });
+      if (existing) {
+        const oldQty = dec(existing.quantity);
+        const newQty = oldQty.plus(qty);
+        const newAvg = oldQty.times(dec(existing.avgPrice)).plus(cost).dividedBy(newQty);
+        await tx.portfolio.update({ where: { id: existing.id }, data: { quantity: newQty, avgPrice: newAvg } });
+      } else {
+        await tx.portfolio.create({ data: { userId, symbol, quantity: qty, avgPrice: cost.dividedBy(qty) } });
+      }
+    } else if (side === 'SELL') {
+      const holding = avail.holdings[symbol];
+      if (!holding || holding.available.lt(qty)) {
+        throw new TradeError(`Insufficient available ${symbol}: need ${qty.toString()}, have ${holding ? holding.available.toString() : '0'}`);
+      }
+      newBalance = avail.balance.plus(gross.minus(fee));
 
-          const newBalance = userBalance.minus(totalCost);
-          await tx.user.update({ where: { id: userId }, data: { balance: newBalance } });
-
-          const existingPortfolio = await tx.portfolio.findFirst({ where: { userId, symbol } });
-          if (existingPortfolio) {
-            const existingQuantity = new Decimal(existingPortfolio.quantity.toString());
-            const existingAvgPrice = new Decimal(existingPortfolio.avgPrice.toString());
-            const newQuantity = existingQuantity.plus(orderAmount);
-            const newAvgPrice = existingQuantity
-              .times(existingAvgPrice)
-              .plus(orderAmount.times(orderPrice))
-              .dividedBy(newQuantity);
-
-            await tx.portfolio.update({
-              where: { id: existingPortfolio.id },
-              data: { quantity: newQuantity, avgPrice: newAvgPrice },
-            });
-          } else {
-            await tx.portfolio.create({
-              data: { userId, symbol, quantity: orderAmount, avgPrice: orderPrice },
-            });
-          }
-
-          const txn = await tx.transaction.create({
-            data: {
-              userId,
-              symbol,
-              type: 'BUY',
-              orderType: 'MARKET',
-              price: orderPrice,
-              amount: orderAmount,
-              total: totalCost,
-              status: 'COMPLETED',
-            },
-          });
-
-          return {
-            success: true,
-            transactionId: txn.id,
-            type: 'BUY',
-            symbol,
-            quantity: orderAmount.toString(),
-            price: orderPrice.toString(),
-            total: totalCost.toString(),
-            newBalance: newBalance.toString(),
-          };
-        }
-
-        if (type === 'SELL') {
-          const portfolio = await tx.portfolio.findFirst({ where: { userId, symbol } });
-          if (!portfolio) throw new Error(`No ${symbol} in portfolio to sell`);
-
-          const portfolioQuantity = new Decimal(portfolio.quantity.toString());
-          if (portfolioQuantity.lt(orderAmount)) {
-            throw new Error(`Insufficient ${symbol} quantity. Available: ${portfolioQuantity.toString()}`);
-          }
-
-          const proceeds = orderAmount.times(orderPrice);
-          const newBalance = userBalance.plus(proceeds);
-
-          await tx.user.update({ where: { id: userId }, data: { balance: newBalance } });
-
-          const newQuantity = portfolioQuantity.minus(orderAmount);
-          if (newQuantity.isZero()) {
-            await tx.portfolio.delete({ where: { id: portfolio.id } });
-          } else {
-            await tx.portfolio.update({ where: { id: portfolio.id }, data: { quantity: newQuantity } });
-          }
-
-          const txn = await tx.transaction.create({
-            data: {
-              userId,
-              symbol,
-              type: 'SELL',
-              orderType: 'MARKET',
-              price: orderPrice,
-              amount: orderAmount,
-              total: proceeds,
-              status: 'COMPLETED',
-            },
-          });
-
-          return {
-            success: true,
-            transactionId: txn.id,
-            type: 'SELL',
-            symbol,
-            quantity: orderAmount.toString(),
-            price: orderPrice.toString(),
-            total: proceeds.toString(),
-            newBalance: newBalance.toString(),
-          };
-        }
-
-        throw new Error('Invalid type. Must be BUY or SELL');
-      });
-
-      return result;
-    } catch (error) {
-      console.error('Market order execution error:', error.message);
-      throw error;
+      const existing = await tx.portfolio.findFirst({ where: { userId, symbol } });
+      // Selling keeps the average price; a position sold down to zero is removed.
+      const remaining = dec(existing.quantity).minus(qty);
+      if (remaining.lte(0)) await tx.portfolio.delete({ where: { id: existing.id } });
+      else await tx.portfolio.update({ where: { id: existing.id }, data: { quantity: remaining } });
+    } else {
+      throw new TradeError('Side must be BUY or SELL');
     }
+
+    await tx.user.update({ where: { id: userId }, data: { balance: newBalance } });
+
+    const txn = await tx.transaction.create({
+      data: {
+        userId, symbol, type: side, orderType, price: px, amount: qty, total: gross, fee,
+        orderId, status: 'COMPLETED',
+      },
+    });
+
+    return {
+      transactionId: txn.id,
+      orderId,
+      orderType,
+      type: side,
+      symbol,
+      quantity: qty.toString(),
+      price: px.toString(),
+      total: gross.toString(),
+      fee: fee.toString(),
+      newBalance: newBalance.toString(),
+      createdAt: txn.createdAt,
+    };
   }
 
-  /**
-   * Get user portfolio
-   */
+  /** Holdings of a user valued at the current market price. */
   async getPortfolio(userId) {
-    try {
-      const portfolio = await prisma.portfolio.findMany({ where: { userId } });
-      return portfolio.map((p) => ({
-        id: p.id,
-        symbol: p.symbol,
-        quantity: new Decimal(p.quantity.toString()).toString(),
-        avgPrice: new Decimal(p.avgPrice.toString()).toString(),
-        currentPrice: priceService.getPrice(p.symbol).toString(),
-        gainLoss: new Decimal(p.quantity.toString())
-          .times(priceService.getPrice(p.symbol).minus(p.avgPrice.toString()))
-          .toString(),
-      }));
-    } catch (error) {
-      console.error('Error getting portfolio:', error.message);
-      throw error;
-    }
+    const portfolio = await prisma.portfolio.findMany({ where: { userId } });
+    return portfolio.map((p) => ({
+      id: p.id,
+      symbol: p.symbol,
+      quantity: dec(p.quantity).toString(),
+      avgPrice: dec(p.avgPrice).toString(),
+      currentPrice: priceService.getPrice(p.symbol).toString(),
+      gainLoss: dec(p.quantity).times(priceService.getPrice(p.symbol).minus(dec(p.avgPrice))).toString(),
+    }));
   }
 
-  /**
-   * Get user balance
-   */
+  /** Balances, holdings and trading rules in the shape the order panel needs. */
+  async getAccount(userId) {
+    const a = await this.getAvailability(userId);
+    return {
+      balance: a.balance.toString(),
+      available: a.available.toString(),
+      locked: a.lockedQuote.toString(),
+      holdings: Object.entries(a.holdings).map(([symbol, h]) => ({
+        symbol,
+        quantity: h.quantity.toString(),
+        available: h.available.toString(),
+        locked: h.locked.toString(),
+        avgPrice: h.avgPrice.toString(),
+      })),
+      feeRate: FEE_RATE.toString(),
+      minNotional: MIN_NOTIONAL.toString(),
+    };
+  }
+
+  /** Total cash balance (including funds locked by open orders). */
   async getBalance(userId) {
-    try {
-      const user = await prisma.user.findUnique({ where: { id: userId } });
-      if (!user) throw new Error('User not found');
-      return new Decimal(user.balance.toString()).toString();
-    } catch (error) {
-      console.error('Error getting balance:', error.message);
-      throw error;
-    }
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new TradeError('User not found');
+    return dec(user.balance).toString();
   }
 
   /**
-   * Paginated transactions for Transaction History UI
+   * One page of executed trades, newest first. limit is clamped to 10-20;
+   * symbol and type are optional filters.
    */
   async getTransactionsPaginated(userId, options = {}) {
     const page = Math.max(1, Number.parseInt(options.page || 1));
@@ -322,12 +189,7 @@ class TradeService {
 
     const [totalCount, rows] = await prisma.$transaction([
       prisma.transaction.count({ where }),
-      prisma.transaction.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: limit,
-      }),
+      prisma.transaction.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take: limit }),
     ]);
 
     return {
@@ -340,9 +202,10 @@ class TradeService {
         symbol: t.symbol,
         type: t.type,
         orderType: t.orderType,
-        price: new Decimal(t.price.toString()).toString(),
-        amount: new Decimal(t.amount.toString()).toString(),
-        total: new Decimal(t.total.toString()).toString(),
+        price: dec(t.price).toString(),
+        amount: dec(t.amount).toString(),
+        total: dec(t.total).toString(),
+        fee: dec(t.fee).toString(),
         status: t.status,
         createdAt: t.createdAt,
       })),

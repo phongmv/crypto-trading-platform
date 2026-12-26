@@ -1,178 +1,176 @@
-import dotenv from 'dotenv';
+/**
+ * Smart Signal: a rule-based BUY/SELL/HOLD signal per coin. The AI only explains the
+ * result in words; it never decides the signal.
+ */
+import prisma from '../db.js';
+import priceService from './priceService.js';
+import marketDataService from './marketDataService.js';
+import { chatJson, isGroqConfigured } from './groqClient.js';
 
-dotenv.config();
+const HIGH_VOLATILITY = 6;
+const MAX_WEIGHT_FOR_BUY = 30;
 
-const BINANCE_24H_URL = 'https://api.binance.com/api/v3/ticker/24hr';
+/** +1 when the positive test passes, -1 when the negative one does, otherwise 0. */
+function vote(value, positive, negative) {
+  if (positive(value)) return 1;
+  if (negative(value)) return -1;
+  return 0;
+}
 
+/**
+ * Add up the votes of trend, RSI and 7-day momentum: >= 2 -> BUY, <= -2 -> SELL, else HOLD.
+ * Confidence is the share of factors that agree with the signal.
+ */
+function scoreCoin(ind) {
+  const factors = [
+    {
+      name: 'trend',
+      vote: vote(ind.trend, (t) => t === 'UP', (t) => t === 'DOWN'),
+      detail: `trend ${ind.trend} (price vs SMA20/SMA50)`,
+    },
+    {
+      name: 'rsi',
+      vote: ind.rsi14 == null ? 0 : vote(ind.rsi14, (r) => r < 30, (r) => r > 70),
+      detail: `RSI ${ind.rsi14}`,
+    },
+    {
+      name: 'momentum',
+      vote: ind.change7d == null ? 0 : vote(ind.change7d, (c) => c > 3, (c) => c < -3),
+      detail: `7d change ${ind.change7d}%`,
+    },
+  ];
+
+  const score = factors.reduce((s, f) => s + f.vote, 0);
+  const signal = score >= 2 ? 'BUY' : score <= -2 ? 'SELL' : 'HOLD';
+  const n = factors.length;
+  const confidence = signal === 'HOLD'
+    ? Math.round((1 - Math.abs(score) / n) * 100)
+    : Math.round((factors.filter((f) => f.vote === Math.sign(score)).length / n) * 100);
+
+  return { signal, score, confidence, factors };
+}
+
+/** Combines market indicators, the user's holdings and the AI explanation. */
 class SignalService {
+  /** aiCache keeps the last explanation, keyed by snapshot time, to save Groq calls. */
   constructor() {
-    this.groqApiKey = process.env.GROQ_API_KEY;
-
-    // Model availability changes over time; allow env override and keep a fallback list.
-    // Recommended defaults (as of now): llama-3.1-8b-instant / llama-3.3-70b-versatile
-    this.preferredModels = [
-      process.env.GROQ_SIGNAL_MODEL,
-      'llama-3.1-8b-instant',
-      'llama-3.3-70b-versatile',
-      'mixtral-8x7b-32768',
-    ].filter(Boolean);
-
-    this.cache = new Map();
-    this.CACHE_TTL = 60 * 1000; // 1 minute cache (signals should be fresh)
+    this.aiCache = { key: null, data: null };
   }
 
-  async getSmartSignal() {
-    const cacheKey = 'smart-signal';
-    const cached = this.getFromCache(cacheKey);
-    if (cached) return cached;
+  /** Which coins the user holds and each one's share (%) of total equity. */
+  async getUserExposure(userId) {
+    const user = await prisma.user.findUnique({ where: { id: userId }, include: { Portfolio: true } });
+    if (!user) return { weights: {}, held: new Set() };
 
-    const market = await this.fetchMarketSnapshot();
-    const ai = await this.getAISignal(market);
-
-    const payload = {
-      market,
-      signal: ai.signal,
-      reasoning: ai.reasoning,
-      confidence: ai.confidence,
-      timestamp: new Date().toISOString(),
-      disclaimer: 'This information is for reference only and is not investment advice.',
-    };
-
-    this.saveToCache(cacheKey, payload);
-    return payload;
-  }
-
-  async fetchMarketSnapshot() {
-    const symbols = ['BTCUSDT', 'ETHUSDT'];
-
-    const results = await Promise.all(
-      symbols.map(async (symbol) => {
-        const url = `${BINANCE_24H_URL}?symbol=${symbol}`;
-        const resp = await fetch(url);
-        if (!resp.ok) {
-          const text = await resp.text().catch(() => '');
-          throw new Error(`Binance 24h API error ${resp.status} for ${symbol}: ${text}`);
-        }
-        const data = await resp.json();
-        return {
-          symbol: symbol.replace('USDT', ''),
-          priceChangePercent24h: Number(data.priceChangePercent),
-          quoteVolume24h: Number(data.quoteVolume),
-          lastPrice: Number(data.lastPrice),
-        };
-      })
-    );
-
-    return {
-      timeframe: '24h',
-      assets: results,
-    };
-  }
-
-  async getAISignal(marketSnapshot) {
-    if (!this.groqApiKey) {
-      throw new Error('GROQ_API_KEY_MISSING: Please set GROQ_API_KEY in server/.env');
+    const values = {};
+    let total = Number(user.balance.toString());
+    for (const p of user.Portfolio) {
+      const v = Number(p.quantity.toString()) * Number(priceService.getPrice(p.symbol).toString());
+      values[p.symbol] = v;
+      total += v;
     }
 
-    const btc = marketSnapshot.assets.find((a) => a.symbol === 'BTC');
-    const eth = marketSnapshot.assets.find((a) => a.symbol === 'ETH');
+    const weights = {};
+    for (const [s, v] of Object.entries(values)) weights[s] = total > 0 ? (v / total) * 100 : 0;
+    return { weights, held: new Set(Object.keys(values)) };
+  }
+
+  /** Warning tailored to the user's portfolio, or null when there is nothing to say. */
+  personalNote(coin, exposure) {
+    const weight = exposure.weights[coin.symbol];
+    if (coin.signal === 'BUY' && weight >= MAX_WEIGHT_FOR_BUY) {
+      return `Already ${weight.toFixed(0)}% of your portfolio — adding more raises concentration risk.`;
+    }
+    if (coin.signal === 'SELL' && exposure.held.has(coin.symbol)) {
+      return `You hold ${coin.symbol} (${weight.toFixed(1)}% of portfolio) — consider a stop or trimming.`;
+    }
+    if (coin.indicators.dailyVolatility >= HIGH_VOLATILITY) {
+      return `High volatility (~${coin.indicators.dailyVolatility}%/day) — size positions smaller.`;
+    }
+    return null;
+  }
+
+  /** Ask Groq to explain the computed signals. Returns null when AI is unavailable. */
+  async explain(snapshot, coins) {
+    if (!isGroqConfigured()) return null;
+    if (this.aiCache.key === snapshot.updatedAt) return this.aiCache.data;
+
+    const table = coins
+      .filter((c) => !c.stale)
+      .map((c) => {
+        const i = c.indicators;
+        return `${c.symbol}: signal=${c.signal} (${c.confidence}%), trend=${i.trend}, RSI=${i.rsi14}, ` +
+          `24h=${i.change24h}%, 7d=${i.change7d}%, vol=${i.dailyVolatility}%/day, corrBTC=${i.correlationToBTC}`;
+      })
+      .join('\n');
 
     const system =
-      'You are a professional crypto trader. Based on the provided 24h market snapshot for BTC and ETH, ' +
-      'decide a single actionable signal: BUY, SELL, or HOLD. ' +
-      'Return JSON ONLY with keys: signal (BUY|SELL|HOLD), confidence (0-100 integer), reasoning (one concise sentence).';
+      'You are a crypto market analyst. Signals below were computed by a rule-based model from hourly candles ' +
+      '(trend from SMA20/SMA50, RSI14, 7-day momentum). Do NOT change any signal or invent data. ' +
+      'Explain the signals using only the given numbers. Return JSON: ' +
+      '{"summary": "2-3 sentences on the overall market regime and what it means for a retail trader", ' +
+      '"reasons": {"<SYMBOL>": "one short sentence explaining that coin\'s signal"}}';
+    const user = `Market regime: ${snapshot.regime}\n${table}`;
 
-    const user = `Market snapshot (24h):\n` +
-      `BTC: change=${btc?.priceChangePercent24h ?? 0}%, volume=${btc?.quoteVolume24h ?? 0}, last=${btc?.lastPrice ?? 0}\n` +
-      `ETH: change=${eth?.priceChangePercent24h ?? 0}%, volume=${eth?.quoteVolume24h ?? 0}, last=${eth?.lastPrice ?? 0}`;
-
-    const lastErrorByModel = [];
-
-    for (const model of this.preferredModels) {
-      try {
-        const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${this.groqApiKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            model,
-            temperature: 0.2,
-            max_tokens: 150,
-            messages: [
-              { role: 'system', content: system },
-              { role: 'user', content: user },
-            ],
-          }),
-        });
-
-        if (!resp.ok) {
-          const bodyText = await resp.text().catch(() => '');
-          // If model is invalid/decommissioned, try next model.
-          if (resp.status === 400 && bodyText.toLowerCase().includes('model') && bodyText.toLowerCase().includes('decommission')) {
-            lastErrorByModel.push({ model, error: bodyText });
-            continue;
-          }
-          if (resp.status === 400 && bodyText.toLowerCase().includes('model')) {
-            lastErrorByModel.push({ model, error: bodyText });
-            continue;
-          }
-          throw new Error(`Groq API error ${resp.status}: ${bodyText}`);
-        }
-
-        const data = await resp.json();
-        const content = data?.choices?.[0]?.message?.content?.trim();
-        if (!content) {
-          throw new Error('Groq returned empty content');
-        }
-
-        // Parse JSON output safely
-        let parsed;
-        try {
-          parsed = JSON.parse(content);
-        } catch {
-          const match = content.match(/\{[\s\S]*}/);
-          if (!match) throw new Error(`AI response was not valid JSON: ${content}`);
-          parsed = JSON.parse(match[0]);
-        }
-
-        const signal = String(parsed.signal || '').toUpperCase();
-        const confidence = Number(parsed.confidence);
-        const reasoning = String(parsed.reasoning || '').trim();
-
-        const allowed = new Set(['BUY', 'SELL', 'HOLD']);
-        if (!allowed.has(signal)) {
-          throw new Error(`AI returned invalid signal: ${signal}`);
-        }
-
-        return {
-          signal,
-          confidence: Number.isFinite(confidence) ? Math.max(0, Math.min(100, Math.round(confidence))) : 50,
-          reasoning: reasoning || 'No reasoning provided.',
-          modelUsed: model,
-        };
-      } catch (e) {
-        lastErrorByModel.push({ model, error: e?.message || String(e) });
-      }
-    }
-
-    throw new Error(`Groq model fallback failed. Tried: ${JSON.stringify(lastErrorByModel)}`);
-  }
-
-  saveToCache(key, data) {
-    this.cache.set(key, { data, ts: Date.now() });
-    setTimeout(() => this.cache.delete(key), this.CACHE_TTL);
-  }
-
-  getFromCache(key) {
-    const item = this.cache.get(key);
-    if (!item) return null;
-    if (Date.now() - item.ts > this.CACHE_TTL) {
-      this.cache.delete(key);
+    try {
+      const data = await chatJson({ system, user, temperature: 0.2, maxTokens: 700 });
+      const result = {
+        summary: String(data.summary || '').trim() || null,
+        reasons: data.reasons && typeof data.reasons === 'object' ? data.reasons : {},
+      };
+      this.aiCache = { key: snapshot.updatedAt, data: result };
+      return result;
+    } catch (e) {
+      console.error('Signal explanation failed:', e.message);
       return null;
     }
-    return item.data;
+  }
+
+  /** Full payload of GET /api/signal for one user. */
+  async getSmartSignal(userId) {
+    const snapshot = await marketDataService.getSnapshot();
+    const exposure = userId ? await this.getUserExposure(userId) : { weights: {}, held: new Set() };
+
+    const coins = Object.values(snapshot.indicators).map((ind) => {
+      if (ind.stale) {
+        return { symbol: ind.symbol, stale: true, signal: 'N/A', confidence: 0, held: exposure.held.has(ind.symbol) };
+      }
+      const { signal, confidence, factors } = scoreCoin(ind);
+      return {
+        symbol: ind.symbol,
+        stale: false,
+        signal,
+        confidence,
+        factors,
+        indicators: ind,
+        held: exposure.held.has(ind.symbol),
+        weight: exposure.weights[ind.symbol] != null ? Number(exposure.weights[ind.symbol].toFixed(2)) : 0,
+      };
+    });
+
+    const ai = await this.explain(snapshot, coins);
+
+    for (const coin of coins) {
+      if (coin.stale) {
+        coin.reason = 'No recent market data (pair may be delisted on Binance) — no signal.';
+        continue;
+      }
+      coin.reason = ai?.reasons?.[coin.symbol] ||
+        coin.factors.filter((f) => f.vote !== 0).map((f) => f.detail).join(', ') ||
+        'Indicators are neutral.';
+      coin.personalNote = this.personalNote(coin, exposure);
+    }
+
+    return {
+      marketRegime: snapshot.regime,
+      coins,
+      summary: ai?.summary || null,
+      aiAvailable: Boolean(ai),
+      method: 'Rule-based on 1h candles: trend (SMA20/50), RSI(14), 7d momentum. ' +
+        'Confidence = share of factors supporting the signal (for HOLD: how evenly they cancel out).',
+      updatedAt: snapshot.updatedAt,
+      disclaimer: 'For reference only — not investment advice.',
+    };
   }
 }
 
