@@ -13,7 +13,6 @@ echo "2️⃣  To fix the issue, run one of these commands in the server directo
 echo ""
 echo "   Option A (Recommended): npm run setup-db"
 echo "   Option B: npx prisma db push"
-echo "   Option C: npx prisma migrate deploy"
 echo ""
 echo "3️⃣  After running the command, restart the server:"
 echo "   npm run dev"

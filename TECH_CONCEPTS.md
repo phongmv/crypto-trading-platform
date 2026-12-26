@@ -6,7 +6,7 @@ Tài liệu này tổng hợp **tất cả công nghệ & khái niệm** đang �
 - **Dự án dùng ở đâu?** (trỏ file/thành phần)
 - **Vì sao chọn?** (trade-offs, lợi ích cho bài toán paper trading realtime)
 
-> Ngày cập nhật: 30/03/2026
+> Ngày cập nhật: 26/12/2026
 
 ---
 
@@ -21,7 +21,7 @@ Mục tiêu kiến trúc:
 
 - **Realtime**: cập nhật giá liên tục mà không polling nặng
 - **Atomicity**: trade phải cập nhật balance/portfolio/transaction nhất quán
-- **Dễ mở rộng**: tách lớp service, dễ bổ sung order book/matching engine/queue/cache
+- **Dễ mở rộng**: tách lớp service, dễ bổ sung queue/cache
 
 ---
 
@@ -55,7 +55,8 @@ Mục tiêu kiến trúc:
 **Là gì?** Web framework tối giản cho Node.js để xây REST API (routing + middleware).
 
 **Dự án dùng ở đâu?**
-- `server/src/server.js`: khai báo routes như `/auth/login`, `/api/trade`, `/api/orders`...
+- `server/src/routes/`: `auth.js`, `orders.js`, `portfolio.js`, `translate.js` (ví dụ `/auth/login`, `/api/orders`)
+- `server/src/server.js`: gắn routes và middleware
 
 **Vì sao chọn?**
 - Nhẹ, phổ biến, dễ trình bày kiến trúc theo “route → middleware → service → DB”.
@@ -65,8 +66,8 @@ Mục tiêu kiến trúc:
 **Là gì?** Chuỗi hàm chạy trước handler chính để xử lý cross-cutting concerns (auth, validation, logging, error handling).
 
 **Dự án dùng ở đâu?**
-- `server/src/middleware/authMiddleware.js`: `verifyToken`
-- `server/src/middleware/validation.js`: `validateTrade`, `validateMarketOrder`, `errorHandler`, `requestLogger`, `asyncHandler`
+- `server/src/middleware/authMiddleware.js`: `verifyToken`, `validateSignup`, `validateLogin`
+- `server/src/middleware/validation.js`: `validateUserIdParam`, `errorHandler`, `requestLogger`, `asyncHandler`
 
 **Vì sao chọn?**
 - Tách trách nhiệm rõ ràng: validation/auth không trộn vào business logic.
@@ -106,11 +107,11 @@ Mục tiêu kiến trúc:
   - `prices:current`: server gửi snapshot giá hiện tại cho client khi connect
   - `prices:update`: server broadcast từng tick `{symbol, price}`
   - `request:prices`: client yêu cầu gửi lại snapshot (khi reconnect)
-- Trade/ledger:
-  - `trade:executed`: broadcast trade + portfolio mới
+- Sự kiện riêng, chỉ gửi vào phòng `user:<id>` của chủ lệnh:
+  - `order:created`, `order:updated`, `order:cancelled`, `order:filled`, `order:rejected`
   - `transaction:created`: đẩy transaction mới vào UI realtime
-- Orders:
-  - `order:created`, `order:updated`, `order:cancelled`, `order:executed`, `orders:updated`
+  - `account:updated`: báo client tải lại số dư và lệnh chờ
+- Xác thực socket: client gửi `auth` (JWT), server trả `auth:ok` hoặc `auth:error`
 
 **Vì sao chọn?**
 - So với WebSocket thuần: Socket.IO dễ xử lý reconnect, event names rõ ràng.
@@ -121,7 +122,7 @@ Mục tiêu kiến trúc:
 
 **Dự án dùng ở đâu?**
 - PriceService phát event giá → server broadcast → client cập nhật UI.
-- Trade tạo transaction → server emit event → transaction history cập nhật ngay.
+- Lệnh khớp tạo transaction → server emit event → transaction history cập nhật ngay.
 
 **Vì sao chọn?**
 - UI realtime phản ứng theo sự kiện, không cần reload/polling.
@@ -137,17 +138,17 @@ Mục tiêu kiến trúc:
 **Dự án dùng ở đâu?**
 - `server/src/services/priceService.js`:
   - `connect()` tạo URL multiplex stream
-  - `handleMessage()` parse message và map symbol
+  - `handleMessage()` đọc message, `setPrice()` lưu giá và báo cho các bên đăng ký
 
 **Vì sao chọn?**
 - Binance là nguồn phổ biến, free/public endpoint.
 - Realtime phù hợp demo đồ án.
 
 ### 5.2 REST seeding / fallback strategy
-**Là gì?** Lấy giá định kỳ bằng REST để đảm bảo luôn có dữ liệu trong trường hợp WS lỗi/bị block.
+**Là gì?** Lấy giá bằng REST lúc khởi động và khi WebSocket lỗi/bị block, để luôn có dữ liệu.
 
 **Dự án dùng ở đâu?**
-- `priceService.start()` gọi `seedFromRest()` và setInterval 2s
+- `priceService.start()` gọi `seedFromRest()` một lần, sau đó chỉ gọi lại khi WebSocket im lặng quá 5 giây
 
 **Vì sao chọn?**
 - Tăng độ ổn định: UI không “đứng giá”.
@@ -166,7 +167,7 @@ Mục tiêu kiến trúc:
 
 **Vì sao chọn?**
 - Phổ biến trong trường/đồ án, dễ triển khai.
-- Phù hợp dữ liệu quan hệ: User–Portfolio–Order–Transaction.
+- Phù hợp dữ liệu quan hệ: User–Portfolio–PendingOrder–Transaction.
 
 ### 6.2 Prisma ORM
 **Là gì?** ORM/Query builder type-safe cho Node.js, định nghĩa schema + generate Prisma Client.
@@ -177,14 +178,15 @@ Mục tiêu kiến trúc:
 
 **Vì sao chọn?**
 - Dễ đọc schema (giống tài liệu ERD).
-- Hỗ trợ migration, relation, index.
+- Hỗ trợ đồng bộ schema (`prisma db push`), relation, index.
 - Code truy vấn rõ ràng, giảm SQL viết tay.
 
 ### 6.3 Transaction / Atomicity (`prisma.$transaction`)
 **Là gì?** Nhóm thao tác DB phải “tất cả cùng thành công hoặc rollback”.
 
 **Dự án dùng ở đâu?**
-- `server/src/services/tradeService.js`: `executeTrade()`, `executeMarketOrder()`
+- `server/src/services/orderService.js`: `placeOrder()`, `fillOrder()` mở transaction
+- `server/src/services/tradeService.js`: `applyFill()` quyết toán bên trong transaction đó
 
 **Vì sao chọn?**
 - Trade bắt buộc nhất quán:
@@ -200,7 +202,7 @@ Mục tiêu kiến trúc:
 **Là gì?** Kiểu số thập phân chính xác (khác float/double).
 
 **Dự án dùng ở đâu?**
-- Schema: `balance`, `quantity`, `avgPrice`, `price`, `total` đều là Decimal
+- Schema: `balance`, `quantity`, `avgPrice`, `price`, `total`, `fee`, `locked` đều là Decimal
 
 **Vì sao chọn?**
 - Tài chính cần chính xác: float gây sai số.
@@ -209,7 +211,7 @@ Mục tiêu kiến trúc:
 **Là gì?** Thư viện JS cho phép tính toán decimal chính xác tùy ý.
 
 **Dự án dùng ở đâu?**
-- `tradeService.js` và một số service khác dùng `new Decimal(...)`.
+- `tradeService.js`, `orderService.js`, `priceService.js`.
 
 **Vì sao chọn?**
 - JS number là float; decimal.js giúp tính totalCost/avgPrice chính xác.
@@ -258,8 +260,10 @@ Mục tiêu kiến trúc:
 **Là gì?** Dịch vụ cung cấp mô hình LLM, hỗ trợ endpoint tương tự OpenAI.
 
 **Dự án dùng ở đâu?**
-- `server/src/services/portfolioHealthService.js`: gọi Groq để trả 1 câu “risk advisory”
-- `server/src/services/signalService.js`: gọi Groq để trả JSON `{signal, confidence, reasoning}`
+- `server/src/services/portfolioHealthService.js`: gọi Groq để viết nhận xét và gợi ý; điểm rủi ro và VaR do hệ thống tính
+- `server/src/services/signalService.js`: gọi Groq để diễn giải; tín hiệu do quy tắc (xu hướng, RSI, đà 7 ngày) quyết định
+- `server/src/services/translateService.js`: dịch nội dung AI sang tiếng Việt
+- `server/src/services/groqClient.js`: hàm gọi chung, tự đổi mô hình khi lỗi
 
 **Vì sao chọn?**
 - Dễ tích hợp qua REST (fetch).
@@ -270,7 +274,8 @@ Mục tiêu kiến trúc:
 
 **Dự án dùng ở đâu?**
 - `portfolioHealthService` cache 5 phút
-- `signalService` cache 1 phút
+- `marketDataService` cache chỉ báo 5 phút; `signalService` dùng lại phần diễn giải cho tới khi có bộ chỉ báo mới
+- `translateService` cache tối đa 1.000 câu
 
 **Vì sao chọn?**
 - Giảm số lần gọi AI (tiết kiệm quota, tăng tốc).
@@ -310,7 +315,7 @@ Mục tiêu kiến trúc:
 **Là gì?** Thư viện chart tài chính nhẹ (candlestick/line).
 
 **Dự án dùng ở đâu?**
-- `client/src/components/TradingChart.jsx` (và `MiniPriceChart.jsx` nếu dùng)
+- `client/src/components/TradingChart.jsx` (biểu đồ vùng/đường). `MiniPriceChart.jsx` tự vẽ bằng SVG.
 
 **Vì sao chọn?**
 - Phù hợp biểu đồ trading; render nhanh.
@@ -359,7 +364,7 @@ Mục tiêu kiến trúc:
 ### 12.1 Paper Trading
 **Là gì?** Giao dịch mô phỏng bằng tiền ảo.
 
-**Trong dự án:** user mới được cấp `$10,000`, trade chỉ cập nhật DB.
+**Trong dự án:** user mới được cấp `$10,000`, giao dịch chỉ cập nhật DB; phí 0,1% mỗi lần khớp, lệnh tối thiểu 5 USDT.
 
 **Vì sao có trong đồ án?**
 - An toàn, phục vụ học tập/thử nghiệm.
@@ -376,10 +381,10 @@ Mục tiêu kiến trúc:
 - `TradeService.getPortfolio()` trả gainLoss.
 - Frontend tính thêm phần trăm và hiển thị.
 
-### 12.4 Pending Order (Threshold)
+### 12.4 Lệnh Limit và Stop (PendingOrder)
 **Là gì?** Lệnh chờ kích hoạt theo điều kiện giá.
 
-**Trong dự án:** bảng `PendingOrder`, auto-exec qua tick giá.
+**Trong dự án:** bảng `PendingOrder`; tiền hoặc coin của lệnh chờ bị khóa, lệnh tự khớp khi giá chạm mức đặt.
 
 ---
 
@@ -402,9 +407,9 @@ Mục tiêu kiến trúc:
 
 - Nêu rõ luồng realtime: Binance WS → PriceService → Socket.IO → UI update.
 - Nêu rõ atomic trade: `$transaction` đảm bảo nhất quán.
-- Nêu rõ PendingOrder: trigger khi tick giá.
+- Nêu rõ lệnh Limit/Stop: khóa số dư, tự khớp theo từng nhịp giá.
 - Nêu rõ security: bcrypt + JWT.
-- Nêu rõ AI: Groq chat completion + cache TTL.
+- Nêu rõ AI: hệ thống tính số liệu, Groq chỉ diễn giải; có cache.
 
 ---
 
@@ -418,5 +423,5 @@ Mục tiêu kiến trúc:
 - AI: `server/src/services/signalService.js`, `server/src/services/portfolioHealthService.js`
 - Frontend entry: `client/src/App.jsx`
 - Socket client: `client/src/utils/socket.js`
-- Report: `REPORT.md`
+- Tài liệu chi tiết: `docs/INDEX.md`
 
